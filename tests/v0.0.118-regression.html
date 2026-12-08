@@ -198,42 +198,42 @@ code{color:#e4c98c}
    }finally{db.close()}
   });
 
+  let musicRestore=null;
   async function musicStudioTests(){
    let originalValue=null,key='',initialName='';
-   try{
-    if(!app.MusicStudioDAW?.saveSnapshot||!app.MusicStudioDAW?.importMidiFile)throw new Error('Music Studio APIがありません');
-    const title=app.document.getElementById('musicShellProjectName');
-    initialName=title?.textContent?.trim()||'新しいプロジェクト';
-    key='musicStudioDAW.functional.v4:'+initialName;
-    originalValue=app.localStorage.getItem(key);
-    const midiName='V0118 Fixture';
-    const nameBytes=Array.from(new TextEncoder().encode(midiName));
-    const track=[0,255,81,3,7,161,32,0,255,3,nameBytes.length,...nameBytes,0,144,60,100,131,96,128,60,0,0,255,47,0];
-    const head=[77,84,104,100,0,0,0,6,0,0,0,1,1,224];
-    const chunk=[77,84,114,107,(track.length>>>24)&255,(track.length>>>16)&255,(track.length>>>8)&255,track.length&255,...track];
-    const file=new app.File([new Uint8Array([...head,...chunk])],'v0118-fixture.mid',{type:'audio/midi'});
-    const imported=await app.MusicStudioDAW.importMidiFile(file);
-    if(!imported)throw new Error('MIDI fixtureを読み込めませんでした');
-    const snapshot=app.MusicStudioDAW.saveSnapshot();
-    const fixtureTrack=snapshot.tracks.find(item=>item.name===midiName);
-    const importedNotes=fixtureTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
-    if(!fixtureTrack||importedNotes!==1)throw new Error('MIDIトラック／ノートの読込結果が不正: '+importedNotes);
-    app.MusicStudioDAW.persist();
-    const stored=JSON.parse(app.localStorage.getItem(key)||'null');
-    const storedTrack=stored?.tracks?.find(item=>item.name===midiName);
-    if(!storedTrack||storedTrack.clips.reduce((sum,clip)=>sum+clip.notes.length,0)!==1)throw new Error('Music StudioのlocalStorage保存に失敗');
-    await reloadApp();
-    const reopened=app.MusicStudioDAW.saveSnapshot();
-    const reopenedTrack=reopened.tracks.find(item=>item.name===midiName);
-    const restored=reopenedTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
-    return {ok:reopened.tempo===snapshot.tempo&&restored===1,
-     detail:'midiImported='+importedNotes+' / stored='+!!storedTrack+' / reopened='+restored+' / tempo='+reopened.tempo};
-   }finally{
+   if(!app.MusicStudioDAW?.saveSnapshot||!app.MusicStudioDAW?.importMidiFile)throw new Error('Music Studio APIがありません');
+   const title=app.document.getElementById('musicShellProjectName');
+   initialName=title?.textContent?.trim()||'新しいプロジェクト';
+   key='musicStudioDAW.functional.v4:'+initialName;
+   originalValue=app.localStorage.getItem(key);
+   musicRestore=async()=>{
     if(key){
      try{if(originalValue===null)app.localStorage.removeItem(key);else app.localStorage.setItem(key,originalValue)}catch{}
      try{await reloadApp()}catch{}
     }
-   }
+   };
+   const midiName='V0118 Fixture';
+   const nameBytes=Array.from(new TextEncoder().encode(midiName));
+   const track=[0,255,81,3,7,161,32,0,255,3,nameBytes.length,...nameBytes,0,144,60,100,131,96,128,60,0,0,255,47,0];
+   const head=[77,84,104,100,0,0,0,6,0,0,0,1,1,224];
+   const chunk=[77,84,114,107,(track.length>>>24)&255,(track.length>>>16)&255,(track.length>>>8)&255,track.length&255,...track];
+   const file=new app.File([new Uint8Array([...head,...chunk])],'v0118-fixture.mid',{type:'audio/midi'});
+   const imported=await app.MusicStudioDAW.importMidiFile(file);
+   if(!imported)throw new Error('MIDI fixtureを読み込めませんでした');
+   const snapshot=app.MusicStudioDAW.saveSnapshot();
+   const fixtureTrack=snapshot.tracks.find(item=>item.name===midiName);
+   const importedNotes=fixtureTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
+   if(!fixtureTrack||importedNotes!==1)throw new Error('MIDIトラック／ノートの読込結果が不正: '+importedNotes);
+   app.MusicStudioDAW.persist();
+   const stored=JSON.parse(app.localStorage.getItem(key)||'null');
+   const storedTrack=stored?.tracks?.find(item=>item.name===midiName);
+   if(!storedTrack||storedTrack.clips.reduce((sum,clip)=>sum+clip.notes.length,0)!==1)throw new Error('Music StudioのlocalStorage保存に失敗');
+   await reloadApp();
+   const reopened=app.MusicStudioDAW.saveSnapshot();
+   const reopenedTrack=reopened.tracks.find(item=>item.name===midiName);
+   const restored=reopenedTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
+   return {ok:reopened.tempo===snapshot.tempo&&restored===1,
+    detail:'midiImported='+importedNotes+' / stored='+!!storedTrack+' / reopened='+restored+' / tempo='+reopened.tempo};
   }
   await test('Music Studio MIDI読込・ローカル保存・再オープン',musicStudioTests);
 
@@ -280,6 +280,7 @@ code{color:#e4c98c}
     detail:'header='+riff+'/'+wave+' / bytes='+bytes.length+' / decodedSeconds='+decodedSeconds.toFixed(3)};
   });
 
+  if(musicRestore)try{await musicRestore()}catch{}
   if(recoveryProject){
    try{await api.cleanup([recoveryProject.id])}catch{}
   }
