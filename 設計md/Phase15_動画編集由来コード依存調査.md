@@ -142,3 +142,43 @@ V0.0.111では、この定期タイマーと `lastEditorStateCheckpoint` を削�
 - 最新版：V0.0.111
 - index.html Blob SHA：`2cc3dc4f99b605eb76b5cdca2f8f6cb6b5c52129`
 - 次は残存する旧グローバルモーダル、JSON編集、素材選択、一括タイムライン操作、公開Preview／Playback APIを個別に分類する。
+
+## V0.0.112 — 旧編集用モーダルDOMの整理
+
+V0.0.110で旧編集画面DOM・イベント登録を取り除いた後も、旧エディター専用モーダルのHTMLがタイトル画面／Music Studio共通領域に残っていました。旧イベント登録関数削除後のソースを再確認し、以下の8モーダルにMusic Studioまたはタイトル画面からの有効な表示経路がないことを確認しました。
+
+- 旧プロジェクト設定：`settingsModal`
+- 旧素材ピッカー：`cutAssetPickerModal`
+- 旧JSON書き出し形式：`exportSelectModal`
+- 旧JSON表示／保存：`jsonModal`
+- 旧JSON貼り付け：`pasteModal`
+- 旧複数素材タイムライン配置：`batchTimelinePlacementModal`
+- 旧タイムライングループ設定：`timelineGroupSettingsModal`
+- 旧タイムライントラックレイアウト：`timelineTrackLayoutModal`
+
+V0.0.112では8モーダルの表示DOMと、それらを非表示にするCSSセレクターだけを削除しました。関連する旧関数定義・プロジェクトデータ互換コードは一括削除せず、残存参照を追ってから判断します。
+
+次は次の現行モーダルを誤って消さないよう保護対象として扱います：
+
+- ハブの素材プレビュー／詳細、プロジェクト履歴、共通ラベル、フォルダー移動、ライブラリ整合性チェック
+- ソフト設定、新規プロジェクト作成、保存失敗時の復旧
+- Music Studio専用プロジェクト設定
+
+### 静的検証
+
+- index.html：1,942,593 bytes
+- V0.0.111から16,726 bytes削減
+- script：14 / 14 構文解析成功
+- style：84
+- script/style外のID：302件、重複0件
+- div構造：開閉整合
+- 対象8モーダルID：すべて0件
+- 旧画面DOM、旧イベント関数、旧10秒保存タイマー：0件
+- Music Studio、ハブ、共有ライブラリ、独立メディアプレビュー：保持
+- 実ブラウザーE2Eは未実施
+
+## 最新状態
+
+- 最新版：V0.0.112
+- index.html Blob SHA：`5d8c255db687531375218be7a049b850d17c06f4`
+- 次は残存する旧JSON／素材ピッカー／タイムライン関数と公開Preview／Playback APIの依存を分類する。
