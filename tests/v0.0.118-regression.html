@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>V0.0.118 IndexedDB・Music Studio 回帰テスト</title>
+<style>
+:root{color-scheme:dark;background:#171817;color:#e7e5df;font:15px/1.65 system-ui,-apple-system,"Yu Gothic UI","Noto Sans JP",sans-serif}
+*{box-sizing:border-box}
+body{max-width:1040px;margin:0 auto;padding:28px 20px 56px}
+h1{font-size:1.5rem;margin:0 0 8px}
+p{color:#b9b8b1}
+.panel{border:1px solid #464842;border-radius:10px;padding:18px;margin:18px 0;background:#20221f}
+button{border:1px solid #a88b4a;border-radius:7px;background:#a88b4a;color:#171817;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.status{font-weight:700;margin:10px 0}
+.pass{color:#9fc69a}.fail{color:#e59c8e}.skip{color:#d2b875}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top;overflow-wrap:anywhere}
+th{color:#c8c5bb;font-weight:600}
+#summary{font-weight:700;margin-top:14px}
+code{color:#e4c98c}
+#suite{position:fixed;left:-12000px;top:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none}
+@media(max-width:520px){body{padding:16px 12px 36px}.panel{padding:12px}table{font-size:12px}th,td{padding:7px 5px}}
+</style>
+</head>
+<body>
+<h1>V0.0.118 — IndexedDB復旧・Music Studio回帰</h1>
+<p>V0.0.117の旧プロジェクト／素材Blob回帰に加え、IndexedDB transaction abort後の再試行、ProjectDataEngineの移行失敗からの復旧、同一プロジェクトの並行削除、Music StudioのMIDI・WAV入出力と保存再オープンを検証します。</p>
+<section class="panel">
+ <button id="run" disabled>V0.0.118 回帰テストを実行</button>
+ <div id="status" class="status">V0.0.117テスト基盤を読み込んでいます…</div>
+ <div id="summary"></div>
+ <table><thead><tr><th>結果</th><th>検証項目</th><th>詳細</th></tr></thead><tbody id="results"><tr><td colspan="3">テスト開始前です。</td></tr></tbody></table>
+</section>
+<iframe id="suite" title="V0.0.117互換回帰テスト" src="../tests/v0.0.117-regression.html"></iframe>
+<script>
+(() => {
+ 'use strict';
+ const suiteFrame=document.getElementById('suite');
+ const runButton=document.getElementById('run');
+ const status=document.getElementById('status');
+ const results=document.getElementById('results');
+ const summary=document.getElementById('summary');
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const until=async(test,timeout=60000)=>{
+  const deadline=Date.now()+timeout;
+  while(Date.now()<deadline){try{if(test())return true}catch{}await wait(100)}
+  return false;
+ };
+ let ready=false,running=false;
+ const suiteReady=()=> {
+  const doc=suiteFrame.contentDocument;
+  const button=doc?.getElementById('run');
+  const app=doc?.getElementById('app')?.contentWindow;
+  return !!button&&!button.disabled&&!!app?.__V0117Regression&&!!app?.MusicStudioDAW;
+ };
+ const updateReady=async()=>{
+  const ok=await until(suiteReady,90000);
+  if(ok){ready=true;runButton.disabled=false;status.textContent='V0.0.117基盤の読み込みが完了しました。';}
+  else status.textContent='アプリを読み込めませんでした。同一オリジンのHTTPサーバーから開いてください。';
+ };
+ suiteFrame.addEventListener('load',updateReady);
+ if(suiteFrame.contentDocument?.readyState==='complete')updateReady();
+
+ function render(rows){
+  results.replaceChildren();
+  for(const row of rows){
+   const tr=document.createElement('tr');
+   const a=document.createElement('td');a.className='status '+row.state;
+   a.textContent=row.state==='pass'?'PASS':row.state==='fail'?'FAIL':'SKIP';
+   const b=document.createElement('td');b.textContent=row.name;
+   const c=document.createElement('td');c.textContent=row.detail||'';
+   tr.append(a,b,c);results.append(tr);
+  }
+  const pass=rows.filter(x=>x.state==='pass').length;
+  const fail=rows.filter(x=>x.state==='fail').length;
+  const skip=rows.filter(x=>x.state==='skip').length;
+  summary.textContent='PASS '+pass+' / FAIL '+fail+' / SKIP '+skip;
+  summary.className=fail?'fail':'pass';
+ }
+
+ async function runAdditionalTests(){
+  const suiteDoc=suiteFrame.contentDocument;
+  const appFrame=suiteDoc.getElementById('app');
+  let app=appFrame.contentWindow;
+  const api=app.__V0117Regression;
+  const rows=[];
+  let recoveryProject=null;
+  const add=(name,ok,detail)=>rows.push({name,state:ok?'pass':'fail',detail:String(detail||'')});
+  const test=async(name,fn)=>{
+   try{const result=await fn();add(name,result.ok===true,result.detail||'');}
+   catch(error){add(name,false,error?.stack||error?.message||String(error));}
+  };
+  const openDatabase=()=>new Promise((resolve,reject)=>{
+   let request;
+   try{request=app.indexedDB.open('TextVideoEditerAssets')}catch(error){reject(error);return}
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error||new Error('IndexedDB open failed'));
+   request.onblocked=()=>reject(new Error('IndexedDB open blocked'));
+  });
+  const readByKey=(db,store,key,indexName=null)=>new Promise((resolve,reject)=>{
+   let tx;
+   try{
+    tx=db.transaction(store,'readonly');
+    const source=indexName?tx.objectStore(store).index(indexName):tx.objectStore(store);
+    const request=indexName?source.getAll(key):source.get(key);
+    request.onsuccess=()=>resolve(request.result||null);
+    request.onerror=()=>reject(request.error||new Error('IndexedDB read failed: '+store));
+   }catch(error){reject(error)}
+  });
+  const reloadApp=async()=>{
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('アプリ再読込のtimeout')),45000);
+    appFrame.addEventListener('load',()=>{clearTimeout(timer);resolve()}, {once:true});
+    try{appFrame.contentWindow.location.reload()}catch(error){clearTimeout(timer);reject(error)}
+   });
+   const found=await until(()=>{
+    const win=appFrame.contentWindow;
+    return !!win.__V0117Regression&&!!win.MusicStudioDAW?.saveSnapshot;
+   },45000);
+   if(!found)throw new Error('再読込後のアプリAPIを確認できません');
+   app=appFrame.contentWindow;
+   return app;
+  };
+
+  await test('IndexedDB transaction abortのロールバックと再試行',async()=>{
+   const info=await api.getDatabaseInfo();
+   if(!info.ok||!info.stores.includes('recoveryDrafts'))throw new Error('必要なIndexedDBストアがありません');
+   const db=await openDatabase(),key='v0118-abort-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+   try{
+    const aborted=await new Promise(resolve=>{
+     const tx=db.transaction('recoveryDrafts','readwrite');
+     tx.objectStore('recoveryDrafts').put({id:key,projectId:key,payload:'must-rollback'});
+     tx.onabort=()=>resolve(true);
+     tx.onerror=()=>{};
+     tx.oncomplete=()=>resolve(false);
+     try{tx.abort()}catch{resolve(false)}
+    });
+    const afterAbort=await readByKey(db,'recoveryDrafts',key);
+    const retried=await new Promise(resolve=>{
+     const tx=db.transaction('recoveryDrafts','readwrite');
+     tx.objectStore('recoveryDrafts').put({id:key,projectId:key,payload:'retry-ok'});
+     tx.oncomplete=()=>resolve(true);tx.onerror=()=>resolve(false);tx.onabort=()=>resolve(false);
+    });
+    const afterRetry=await readByKey(db,'recoveryDrafts',key);
+    await new Promise(resolve=>{
+     const tx=db.transaction('recoveryDrafts','readwrite');
+     tx.objectStore('recoveryDrafts').delete(key);
+     tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve;
+    });
+    return {ok:aborted&&afterAbort===null&&retried&&afterRetry?.payload==='retry-ok',
+     detail:'aborted='+aborted+' / rollback='+(!afterAbort)+' / retry='+retried+' / readback='+(afterRetry?.payload||'missing')};
+   }finally{db.close()}
+  });
+
+  await test('ProjectDataEngine移行失敗後の再保存・復旧',async()=>{
+   recoveryProject=api.createLegacyFixture();
+   recoveryProject.name='V0.0.118 persistence recovery fixture';
+   if(!await api.saveProject(recoveryProject))throw new Error('初期fixtureの保存に失敗');
+   const engine=app.TextVideoEditerProjectDataEngine;
+   const invalid=JSON.parse(JSON.stringify(recoveryProject));
+   invalid.projectSettings.fps=0;
+   engine.queuePersist(invalid,true);
+   await engine.flush(recoveryProject.id);
+   const failure=engine.getLastFailure(recoveryProject.id);
+   const failedAsExpected=failure?.reason==='migration-failed';
+   const valid=JSON.parse(JSON.stringify(recoveryProject));
+   valid.name+=' [recovered]';
+   engine.queuePersist(valid,true);
+   await engine.flush(recoveryProject.id);
+   const cleared=engine.getLastFailure(recoveryProject.id)===null;
+   const shadow=await engine.getV2(recoveryProject.id);
+   const state=await engine.getStatus(recoveryProject.id);
+   return {ok:failedAsExpected&&cleared&&!!shadow&&state.status==='current',
+    detail:'firstFailure='+(failure?.reason||'none')+' / failureCleared='+cleared+' / v2='+!!shadow+' / status='+state.status};
+  });
+
+  await test('同一プロジェクトの並行削除と孤立レコード検査',async()=>{
+   const project=api.createLegacyFixture();
+   project.name='V0.0.118 concurrent deletion fixture';
+   if(!await api.saveProject(project))throw new Error('削除fixtureの保存に失敗');
+   const outcomes=await Promise.all([api.cleanup([project.id]),api.cleanup([project.id])]);
+   const db=await openDatabase();
+   try{
+    const checks=await Promise.all([
+     readByKey(db,'projects',project.id),
+     readByKey(db,'projectDocuments',project.id),
+     readByKey(db,'projectDocumentsV2',project.id),
+     readByKey(db,'projectMigrationBackups',project.id),
+     readByKey(db,'projectAssetLinks',project.id,'byProject'),
+     readByKey(db,'autosaves',project.id,'byProject'),
+     readByKey(db,'recoveryDrafts',project.id)
+    ]);
+    const leftovers=checks.reduce((count,value)=>count+(Array.isArray(value)?value.length:(value?1:0)),0);
+    return {ok:outcomes.every(x=>x?.ok===true)&&leftovers===0,
+     detail:'cleanupResults='+outcomes.map(x=>x?.ok?'ok':'failed').join(',')+' / orphanRecords='+leftovers};
+   }finally{db.close()}
+  });
+
+  async function musicStudioTests(){
+   let originalValue=null,key='',initialName='';
+   try{
+    if(!app.MusicStudioDAW?.saveSnapshot||!app.MusicStudioDAW?.importMidiFile)throw new Error('Music Studio APIがありません');
+    const title=app.document.getElementById('musicShellProjectName');
+    initialName=title?.textContent?.trim()||'新しいプロジェクト';
+    key='musicStudioDAW.functional.v4:'+initialName;
+    originalValue=app.localStorage.getItem(key);
+    const midiName='V0118 Fixture';
+    const nameBytes=Array.from(new TextEncoder().encode(midiName));
+    const track=[0,255,81,3,7,161,32,0,255,3,nameBytes.length,...nameBytes,0,144,60,100,131,96,128,60,0,0,255,47,0];
+    const head=[77,84,104,100,0,0,0,6,0,0,0,1,1,224];
+    const chunk=[77,84,114,107,(track.length>>>24)&255,(track.length>>>16)&255,(track.length>>>8)&255,track.length&255,...track];
+    const file=new app.File([new Uint8Array([...head,...chunk])],'v0118-fixture.mid',{type:'audio/midi'});
+    const imported=await app.MusicStudioDAW.importMidiFile(file);
+    if(!imported)throw new Error('MIDI fixtureを読み込めませんでした');
+    const snapshot=app.MusicStudioDAW.saveSnapshot();
+    const fixtureTrack=snapshot.tracks.find(item=>item.name===midiName);
+    const importedNotes=fixtureTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
+    if(!fixtureTrack||importedNotes!==1)throw new Error('MIDIトラック／ノートの読込結果が不正: '+importedNotes);
+    app.MusicStudioDAW.persist();
+    const stored=JSON.parse(app.localStorage.getItem(key)||'null');
+    const storedTrack=stored?.tracks?.find(item=>item.name===midiName);
+    if(!storedTrack||storedTrack.clips.reduce((sum,clip)=>sum+clip.notes.length,0)!==1)throw new Error('Music StudioのlocalStorage保存に失敗');
+    await reloadApp();
+    const reopened=app.MusicStudioDAW.saveSnapshot();
+    const reopenedTrack=reopened.tracks.find(item=>item.name===midiName);
+    const restored=reopenedTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
+    return {ok:reopened.tempo===snapshot.tempo&&restored===1,
+     detail:'midiImported='+importedNotes+' / stored='+!!storedTrack+' / reopened='+restored+' / tempo='+reopened.tempo};
+   }finally{
+    if(key){
+     try{if(originalValue===null)app.localStorage.removeItem(key);else app.localStorage.setItem(key,originalValue)}catch{}
+     try{await reloadApp()}catch{}
+    }
+   }
+  }
+  await test('Music Studio MIDI読込・ローカル保存・再オープン',musicStudioTests);
+
+  const captureDownload=async(buttonId,timeout=45000)=>{
+   const win=app,doc=win.document,button=doc.getElementById(buttonId);
+   if(!button)throw new Error('書き出しボタンがありません: '+buttonId);
+   const captured=[],nativeCreate=win.URL.createObjectURL,nativeClick=win.HTMLAnchorElement.prototype.click;
+   win.URL.createObjectURL=function(blob){captured.push(blob);return nativeCreate.call(this,blob)};
+   win.HTMLAnchorElement.prototype.click=function(){};
+   try{
+    button.click();
+    const found=await until(()=>captured.length>0,timeout);
+    if(!found)throw new Error('ダウンロードBlobが生成されません: '+(doc.getElementById('dawStatus')?.textContent||'status unavailable'));
+    const blob=captured[0],bytes=new Uint8Array(await blob.arrayBuffer());
+    return {blob,bytes,name:doc.querySelector('a[download]')?.download||'',type:blob.type};
+   }finally{
+    win.URL.createObjectURL=nativeCreate;
+    win.HTMLAnchorElement.prototype.click=nativeClick;
+   }
+  };
+
+  await test('Music Studio MIDI書き出しとSMFヘッダー検証',async()=>{
+   const download=await captureDownload('dawExportMidiBtn',12000);
+   const bytes=download.bytes;
+   const signature=String.fromCharCode(...bytes.slice(0,4));
+   const tracks=bytes.length>=14?(bytes[10]<<8)|bytes[11]:0;
+   return {ok:signature==='MThd'&&tracks>=2&&bytes.length>32,
+    detail:'signature='+signature+' / tracks='+tracks+' / bytes='+bytes.length+' / mime='+download.type};
+  });
+
+  await test('Music Studio WAV書き出し・RIFF構造・再デコード',async()=>{
+   const download=await captureDownload('dawExportWavBtn',60000);
+   const bytes=download.bytes;
+   const riff=String.fromCharCode(...bytes.slice(0,4));
+   const wave=String.fromCharCode(...bytes.slice(8,12));
+   let decodedSeconds=0;
+   const AudioCtor=app.AudioContext||app.webkitAudioContext;
+   if(AudioCtor){
+    const context=new AudioCtor();
+    try{const buffer=await context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));decodedSeconds=buffer.duration}
+    finally{try{await context.close()}catch{}}
+   }
+   return {ok:riff==='RIFF'&&wave==='WAVE'&&bytes.length>44&&decodedSeconds>0,
+    detail:'header='+riff+'/'+wave+' / bytes='+bytes.length+' / decodedSeconds='+decodedSeconds.toFixed(3)};
+  });
+
+  if(recoveryProject){
+   try{await api.cleanup([recoveryProject.id])}catch{}
+  }
+  return rows;
+ }
+
+ runButton.addEventListener('click',async()=>{
+  if(running||!ready)return;
+  running=true;runButton.disabled=true;status.textContent='V0.0.117とV0.0.118の検証を実行しています…';
+  const allRows=[];
+  try{
+   const suiteDoc=suiteFrame.contentDocument;
+   const legacyRun=suiteDoc.getElementById('run');
+   if(!legacyRun||legacyRun.disabled)throw new Error('V0.0.117ランナーが準備できていません');
+   legacyRun.click();
+   const completed=await until(()=>{
+    const value=suiteDoc.getElementById('status')?.textContent||'';
+    return value.includes('テストが終了しました')||value.includes('テストランナーが異常終了しました');
+   },240000);
+   if(!completed)throw new Error('V0.0.117テストが240秒以内に完了しませんでした');
+   const legacyRows=[...suiteDoc.querySelectorAll('#results tr')].map(row=>{
+    const state=row.children[0]?.classList.contains('pass')?'pass':row.children[0]?.classList.contains('fail')?'fail':'skip';
+    return {state,name:'V0.0.117 / '+(row.children[1]?.textContent?.trim()||''),detail:row.children[2]?.textContent?.trim()||''};
+   });
+   allRows.push(...legacyRows);
+   status.textContent='V0.0.117完了。V0.0.118のストレージ／Music Studio検証中…';
+   const newRows=await runAdditionalTests();
+   allRows.push(...newRows);
+   render(allRows);
+   const failures=allRows.filter(row=>row.state==='fail').length;
+   status.textContent=failures?'テストが終了しました。FAIL項目を確認してください。':'テストが終了しました。';
+   window.__V0118_RESULT__={rows:allRows,totals:{pass:allRows.filter(x=>x.state==='pass').length,fail:failures,skip:allRows.filter(x=>x.state==='skip').length}};
+  }catch(error){
+   allRows.push({state:'fail',name:'V0.0.118ランナー',detail:error?.stack||error?.message||String(error)});
+   render(allRows);
+   status.textContent='テストランナーが異常終了しました。';
+   window.__V0118_RESULT__={rows:allRows,totals:{pass:allRows.filter(x=>x.state==='pass').length,fail:allRows.filter(x=>x.state==='fail').length,skip:allRows.filter(x=>x.state==='skip').length}};
+  }finally{running=false;runButton.disabled=false}
+ });
+ window.__V0118_READY__=true;
+})();
+</script>
+</body>
+</html>
