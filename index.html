@@ -93,10 +93,11 @@
  };
 })();
 </script>
-<title>TextMusicEditer V0.0.110</title>
+<title>TextMusicEditer V0.0.111</title>
 <!-- V0.0.100: indexed project-asset links are diffed; unchanged links are not rewritten. -->
 <!-- V0.0.101: piano-roll undo/redo stores reversible single-note change records. -->
 <!-- V0.0.108: prioritize Yu Gothic UI on Windows and Noto Sans CJK JP on Android; MS Gothic is last fallback. -->
+<!-- V0.0.111: remove the orphaned legacy editor-state checkpoint timer. -->
 <!-- V0.0.110: remove dormant legacy editor DOM and dedicated presentation layers. -->
 <style>
 
@@ -15067,7 +15068,7 @@ $('#hubLibraryBackupInput').addEventListener('change',async e=>{const file=e.tar
 $('#hubBulkExportBtn').addEventListener('click',exportSelectedLibraryAssets);
 $('#hubLibrarySizeThreshold').addEventListener('change',()=>{if($('#hubLibraryFilter').value==='large')renderHubLibrary()});
 window.addEventListener('pagehide',()=>{if(hasPendingProjectSave()){writeEmergencyRecoveryCheckpoint('ページ終了時の復旧チェックポイント');void flushCurrentProjectSave()}});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&hasPendingProjectSave()){writeEmergencyRecoveryCheckpoint('バックグラウンド移行時の復旧チェックポイント');void flushCurrentProjectSave()}});window.addEventListener('freeze',()=>{if(hasPendingProjectSave()){writeEmergencyRecoveryCheckpoint('バックグラウンド移行時の復旧チェックポイント');void flushCurrentProjectSave()}});
-let lastEditorStateCheckpoint='';setInterval(()=>{if(!projectEditorActive||!state.project)return;const sig=JSON.stringify({t:state.currentTime,s:state.selectedId,z:state.zoom,d:state.timelineDensity,l:state.project?.editorState?.timelineTrackLayout||{},m:state.mode,p:state.previewMode,x:$('#timelineScroll')?.scrollLeft||0,y:$('#timelineScroll')?.scrollTop||0});if(sig!==lastEditorStateCheckpoint){lastEditorStateCheckpoint=sig;captureProjectEditorState();scheduleProjectSave()}},10000);
+/* Legacy timeline-state checkpoint timer removed; MusicStudioDAW persists its own project snapshot. */
 function showProjectSaveRecovery(message){const modal=$('#saveRecoveryModal');if(!modal)return;$('#saveRecoveryMessage').textContent=message+(projectSaveError?'\n\n'+projectSaveError:'');openModal('saveRecoveryModal')}
 $('#retryProjectSaveBtn').addEventListener('click',async()=>{const button=$('#retryProjectSaveBtn');button.disabled=true;button.textContent='保存しています…';const ok=await flushCurrentProjectSave();button.disabled=false;button.textContent='保存を再試行';if(ok){closeModal('saveRecoveryModal');toast(projectSaveMode==='fallback'?'簡易保存しました':'プロジェクトを保存しました')}else{$('#saveRecoveryMessage').textContent='保存に失敗しました。ブラウザーの保存容量やプライベートブラウズ設定を確認し、必要に応じてバックアップを書き出してください。\n\n'+projectSaveError}});
 $('#exportRecoveryProjectBtn').addEventListener('click',async()=>{if(!state.project){toast('バックアップ対象のプロジェクトがありません');return}try{captureProjectEditorState();await exportProjectPackage(state.project.id,clone(state.project));}catch(error){toast('バックアップを書き出せませんでした: '+(error?.message||''))}});
