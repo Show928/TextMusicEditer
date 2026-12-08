@@ -208,7 +208,10 @@ code{color:#e4c98c}
    let originalValue=null,key='',initialName='';
    if(!app.MusicStudioDAW?.saveSnapshot||!app.MusicStudioDAW?.importMidiFile)throw new Error('Music Studio APIがありません');
    const title=app.document.getElementById('musicShellProjectName');
-   initialName=title?.textContent?.trim()||'新しいプロジェクト';
+   // V0.0.117 project cleanup can leave its display title in the hidden DAW shell.
+   // Startup uses this static default until a project is opened, so make the test key stable.
+   if(title)title.textContent='新しいプロジェクト';
+   initialName='新しいプロジェクト';
    key='musicStudioDAW.functional.v4:'+initialName;
    originalValue=app.localStorage.getItem(key);
    musicRestore=async()=>{
