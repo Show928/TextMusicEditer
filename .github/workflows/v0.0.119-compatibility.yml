@@ -1,0 +1,38 @@
+name: V0.0.119 Real Project and Device Compatibility
+
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'tests/v0.0.117-regression.html'
+      - 'tests/v0.0.118-regression.html'
+      - 'tests/v0.0.118-regression.mjs'
+      - 'tests/v0.0.119-compatibility.html'
+      - 'tests/v0.0.119-compatibility.mjs'
+      - '.github/workflows/v0.0.119-compatibility.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock --no-audit --no-fund playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run V0.0.119 device and project compatibility regression
+        run: node tests/v0.0.119-compatibility.mjs
