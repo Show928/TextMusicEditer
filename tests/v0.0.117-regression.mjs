@@ -142,7 +142,7 @@ try {
       const page = await context.newPage();
       page.on('pageerror', error => runtimeErrors.push(error.message));
 
-      await page.goto(baseUrl + '/tests/v0.0.116-regression.html', {
+      await page.goto(baseUrl + '/tests/v0.0.117-regression.html', {
         waitUntil: 'domcontentloaded',
         timeout: 60000
       });
