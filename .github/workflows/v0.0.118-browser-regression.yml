@@ -1,0 +1,37 @@
+name: V0.0.118 Storage and Music Studio Browser Regression
+
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'tests/v0.0.117-regression.html'
+      - 'tests/v0.0.117-regression.mjs'
+      - 'tests/v0.0.118-regression.html'
+      - 'tests/v0.0.118-regression.mjs'
+      - '.github/workflows/v0.0.118-browser-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock --no-audit --no-fund playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run storage, project and Music Studio regression
+        run: node tests/v0.0.118-regression.mjs
