@@ -93,12 +93,13 @@
  };
 })();
 </script>
-<title>TextMusicEditer V0.0.112</title>
+<title>TextMusicEditer V0.0.113</title>
 <!-- V0.0.100: indexed project-asset links are diffed; unchanged links are not rewritten. -->
 <!-- V0.0.101: piano-roll undo/redo stores reversible single-note change records. -->
 <!-- V0.0.108: prioritize Yu Gothic UI on Windows and Noto Sans CJK JP on Android; MS Gothic is last fallback. -->
 <!-- V0.0.111: remove the orphaned legacy editor-state checkpoint timer. -->
 <!-- V0.0.112: remove orphaned legacy editor modal markup after detaching its event binder. -->
+<!-- V0.0.113: remove detached legacy JSON modal handlers, asset-picker UI, and legacy timeline stylesheet. -->
 <!-- V0.0.110: remove dormant legacy editor DOM and dedicated presentation layers. -->
 <style>
 
@@ -13020,8 +13021,6 @@ function releaseSourcePreviewMedia(){
  releaseEditorMediaElement(sourceMedia());
 }
 let cutMediaLibraryRenderRun=0;
-const sharedCutAssetPickerState={selected:new Set(),query:'',type:'all',folder:'all',sort:'added-desc',favorites:false};
-let cutAssetPickerRenderRun=0;
 let cutSharedLibraryRenderRun=0;
 const cutSharedLibrarySelected=new Set();
 const batchTimelineSelected=[];
@@ -13295,75 +13294,6 @@ function selectSourceAsset(id){const asset=getAsset(id);if(!asset)return;release
 function sourceMedia(){return $('#sourceMediaElement')}
 function syncSourceTime(){const m=sourceMedia();if(!m)return;$('#sourceCurrentTime').textContent=formatSourceTime(m.currentTime||0)}
 function setSourcePoint(which){const m=sourceMedia();if(!m)return toast('先に素材を選択してください');const input=which==='in'?$('#sourceInPoint'):$('#sourceOutPoint');input.value=(Number(m.currentTime)||0).toFixed(3)}
-function updateCutAssetPickerSelectionUi(){
- const selected=[...sharedCutAssetPickerState.selected],count=$('#cutAssetPickerSelectionCount'),add=$('#cutAssetPickerAdd');
- if(count)count.textContent=`${selected.length}件選択`;
- if(add){add.disabled=!selected.length;add.textContent=selected.length?`選択した${selected.length}件を追加`:'選択した素材を追加'}
-}
-async function renderCutAssetPicker(){
- const host=$('#cutAssetPickerList');if(!host)return;
- const run=++cutAssetPickerRenderRun;
- const [records,folders]=await Promise.all([getAssetLibraryRecords(),getLibraryFolders()]);if(run!==cutAssetPickerRenderRun)return;
- const folderSelect=$('#cutAssetPickerFolder'),previousFolder=folderSelect.value;
- folderSelect.innerHTML='<option value="all">すべてのフォルダー</option><option value="unfiled">未分類</option>'+folders.map(folder=>`<option value="${escapeAttr(folder.id)}">${escapeHtml(getLibraryFolderPath(folder.id,folders))}</option>`).join('');
- if([...folderSelect.options].some(option=>option.value===previousFolder))folderSelect.value=previousFolder;
- const query=($('#cutAssetPickerSearch').value||'').trim().toLocaleLowerCase(),type=$('#cutAssetPickerType').value,folder=$('#cutAssetPickerFolder').value,sort=$('#cutAssetPickerSort').value,favorites=$('#cutAssetPickerFavorites').checked;
- sharedCutAssetPickerState.query=query;sharedCutAssetPickerState.type=type;sharedCutAssetPickerState.folder=folder;sharedCutAssetPickerState.sort=sort;sharedCutAssetPickerState.favorites=favorites;
- const folderMap=new Map(folders.map(f=>[String(f.id),getLibraryFolderPath(f.id,folders)]));
- const filtered=records.filter(asset=>{
-  const folderMatch=folder==='all'||(folder==='unfiled'?!asset.folderId:String(asset.folderId||'')===folder);
-  const typeMatch=type==='all'||asset.type===type;
-  const search=[asset.name,asset.type,asset.mimeType,folderMap.get(String(asset.folderId||''))||'未分類',...(Array.isArray(asset.tags)?asset.tags:[])].join(' ').toLocaleLowerCase();
-  return folderMatch&&typeMatch&&(!favorites||asset.favorite===true)&&(!query||search.includes(query));
- });
- const cmp=(a,b)=>String(a||'').localeCompare(String(b||''),'ja',{numeric:true,sensitivity:'base'});
- filtered.sort((a,b)=>sort==='name-asc'?cmp(a.name,b.name):sort==='size-desc'?(Number(b.size)||0)-(Number(a.size)||0):sort==='duration-desc'?(Number(b.duration)||0)-(Number(a.duration)||0):new Date(b.addedAt||0)-new Date(a.addedAt||0));
- const registered=new Set((state.project.assets||[]).map(asset=>String(asset.id)));
- const summary=$('#cutAssetPickerSummary');if(summary)summary.textContent=`${filtered.length}件表示 ／ 全${records.length}件 ／ このプロジェクトに登録済み ${registered.size}件`;
- host.replaceChildren();
- if(!filtered.length){host.innerHTML=`<div class="empty-state">${records.length?'条件に一致する素材がありません。':'素材ライブラリは空です。タイトル画面で素材を追加してください。'}</div>`;updateCutAssetPickerSelectionUi();return}
- for(const asset of filtered){
-  const already=registered.has(String(asset.id)),selected=sharedCutAssetPickerState.selected.has(String(asset.id));
-  const row=document.createElement('article');row.className='cut-picker-row'+(selected?' is-selected':'')+(already?' is-in-project':'');
-  const input=document.createElement('input');input.type='checkbox';input.dataset.cutPickerSelect=String(asset.id);input.checked=selected;input.disabled=already;input.setAttribute('aria-label',`${asset.name}を選択`);
-  const thumb=document.createElement('div');thumb.className='cut-picker-thumb';thumb.dataset.cutPickerThumb=String(asset.id);thumb.dataset.hubThumbAssetId=String(asset.id);thumb.dataset.hubThumbFallback=asset.type==='video'?'V':asset.type==='audio'?'♫':'I';thumb.textContent=thumb.dataset.hubThumbFallback;if(asset.type!=='audio')thumb.dataset.hubThumbCacheKey=hubThumbCacheKeyForRecord(asset.id,asset);thumb.dataset.hubThumbReplaceImage='true';
-  const copy=document.createElement('div');copy.className='cut-picker-copy';
-  const detail=asset.type==='image'?(asset.width&&asset.height?`${asset.width} × ${asset.height} px`:'画像'):formatMediaDuration(asset.duration);
-  const meta=[asset.type==='video'?'動画':asset.type==='audio'?'音声':'画像',formatHubBytes(asset.size),detail].filter(Boolean).join(' · ');
-  const folderName=folderMap.get(String(asset.folderId||''))||'未分類';
-  copy.innerHTML=`<div class="cut-picker-name" title="${escapeAttr(asset.name)}">${escapeHtml(asset.name||'名称未設定素材')}</div><div class="cut-picker-meta">${escapeHtml(meta)} · ${escapeHtml(folderName)}</div><div class="cut-picker-tags">${escapeHtml((asset.tags||[]).slice(0,4).join(' · ')||asset.mimeType||'タグなし')}</div>${already?'<span class="cut-picker-state">✓ 登録済み</span>':asset.favorite?'<span class="cut-picker-state">★ お気に入り</span>':''}`;
-  row.append(input,thumb,copy);host.append(row);
- }
- observeHubThumbnailNodes(host.querySelectorAll('[data-cut-picker-thumb][data-hub-thumb-cache-key]'));
- updateCutAssetPickerSelectionUi();
-}
-async function openCutAssetPicker(){
- sharedCutAssetPickerState.selected.clear();$('#cutAssetPickerSearch').value='';$('#cutAssetPickerType').value='all';$('#cutAssetPickerFolder').value='all';$('#cutAssetPickerSort').value='added-desc';$('#cutAssetPickerFavorites').checked=false;
- openModal('cutAssetPickerModal');await renderCutAssetPicker();
-}
-async function navigateToFullAssetLibrary(){
- await closeModal('cutAssetPickerModal');if(editorNavigationLock)return;editorNavigationLock=true;
- try{
-  if(!await flushCurrentProjectSave()){showProjectSaveRecovery('素材ライブラリへ移動する前に、現在のプロジェクトを保存できませんでした。保存を再試行してください。');return}
-  await runProjectAccordionTransition(()=>{setApplicationView('hub');switchHubTab('library',{animate:false,refresh:true})});
- }finally{editorNavigationLock=false}
-}
-async function attachSelectedCutAssets(){
- const ids=[...sharedCutAssetPickerState.selected];if(!ids.length)return;
- const button=$('#cutAssetPickerAdd'),busy=button?InteractionManager.beginBusy(button,{label:'素材を追加しています…'}):null;
- if(button&&!busy)return;
- try{
-  const added=await attachSharedAssetsToCurrentProject(ids,{closePicker:true});
-  if(added>0)sharedCutAssetPickerState.selected.clear();
- }catch(error){
-  OperationDiagnostics.error('asset-picker-add',error);
-  console.error('Asset picker add failed:',error);
-  toast(error?.message||'素材を追加できませんでした。選択内容を保持しました。');
- }finally{
-  busy?.finish();
-  updateCutAssetPickerSelectionUi();
- }
-}
 const TIMELINE_ASSET_DRAG_TYPE='application/x-textvideoediter-asset-id';
 let activeLibraryDragAssetId='',activeLibraryDragRow=null,libraryAssetDragInteraction=null;
 function clearLibraryAssetDragState(){
@@ -13659,31 +13589,7 @@ function addEffect(scope,type='colorAdjust'){const labels={colorAdjust:'色調�
 function effectChain(scope){if(scope==='global')return state.project.projectSettings.compositeEffects||(state.project.projectSettings.compositeEffects=[]);const e=selected();return e?(e.effects?.cutEdit||(e.effects.cutEdit=[])):[]}
 function effectChange(scope,index,fn,label){const e=selected();commit(label,p=>{const chain=scope==='global'?(p.projectSettings.compositeEffects||(p.projectSettings.compositeEffects=[])):p.elements.find(x=>x.id===e?.id)?.effects?.cutEdit;if(chain&&chain[index])fn(chain[index])})}
 function effectPathNote(){const baked=$('#effectPath').value==='baked';$('#effectPathNote').textContent=baked?'ベイクドパスを選択中です。ここではデータ経路の指定を保持します。実際の中間動画生成・再読込処理は、フレーム単位レンダラーを接続する段階で実装します。':'JSON構造を保持したまま同じプロジェクトデータを参照します。中間ファイルを作らず編集を続けます。'}
-function makeStagePayload(level){const p=state.project;let data;if(level==='cutOnly'){const videos=p.elements.filter(e=>e.type==='video');const ids=new Set(videos.map(e=>e.assetId).filter(Boolean));data={schemaVersion:p.schemaVersion,id:p.id,name:p.name,level:'cutOnly',assets:p.assets.filter(a=>ids.has(a.id)).map(clone),elements:videos.map(e=>({id:e.id,type:e.type,role:e.role,assetId:e.assetId,attachMode:e.attachMode,attachedTargetId:e.attachedTargetId,timing:{sourceIn:e.timing?.sourceIn,sourceOut:e.timing?.sourceOut,timelineStart:e.timing?.timelineStart,speed:e.timing?.speed}}))}}else if(level==='cutEdit'){const settings=clone(p.projectSettings);delete settings.compositeEffects;data={schemaVersion:p.schemaVersion,id:p.id,name:p.name,level:'cutEdit',projectSettings:settings,assets:clone(p.assets),elements:p.elements.map(e=>{const c=clone(e);if(c.effects)delete c.effects.effectEdit;return c}),snapSettings:clone(p.snapSettings)}}else if(level==='effectEdit'){data={schemaVersion:p.schemaVersion,id:p.id,name:p.name,level:'effectEdit',projectSettings:clone(p.projectSettings),assets:clone(p.assets),elements:clone(p.elements),snapSettings:clone(p.snapSettings)}}else{data=clone(p);data.level='full'}return{format:'TextVideoEditer.ProjectData',schemaVersion:'1.0.0',dataLevel:level,project:data}}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
-const EXPORT_LEVEL_INFO={cutOnly:{title:'第1段階：カットのみ',description:'元動画参照と基本的なカット情報'},cutEdit:{title:'第2段階：カット編集',description:'配置・変形・素材別のカット編集情報'},effectEdit:{title:'第3段階：エフェクト編集',description:'詳細エフェクトチェーンと合成設定'},full:{title:'第4段階：全体プロジェクト',description:'アセット・メタデータ・設定を含む完全データ'}};
-function updateExportLevelSelection(){const selected=document.querySelector('input[name="exportLevelChoice"]:checked');$$('.export-level-option').forEach(label=>{const input=label.querySelector('input');label.classList.toggle('selected',!!selected&&input===selected)});const button=$('#confirmExportLevel');button.disabled=!selected;$('#exportLevelSelectionHint').textContent=selected?`${EXPORT_LEVEL_INFO[selected.value].title}を選択中`:'まだ書き出し形式が選択されていません。'}
-function openExportSelector(){$$('input[name="exportLevelChoice"]').forEach(input=>input.checked=false);updateExportLevelSelection();openModal('exportSelectModal')}
-function exportJson(level){if(!Object.prototype.hasOwnProperty.call(EXPORT_LEVEL_INFO,level))throw new Error('書き出し形式が不正です');const payload=makeStagePayload(level);const text=JSON.stringify(payload,null,2);$('#exportJsonText').value=text;$('#jsonModalTitle').textContent='JSON書き出し内容';$('#exportLevelSummary').textContent=`${EXPORT_LEVEL_INFO[level].title} · ${EXPORT_LEVEL_INFO[level].description}`;$('#jsonModal').dataset.filename=`${(state.project.name||'project').replace(/[\\/:*?"<>|]/g,'_')}_${level}.json`;$('#jsonModal').dataset.payload=text;closeModal('exportSelectModal');openModal('jsonModal')}
-function normalizeProjectImport(incoming){
- if(!incoming||typeof incoming!=='object')throw new Error('JSONの構造を認識できません');
- if(!Array.isArray(incoming)&&incoming.format&&incoming.format!=='TextVideoEditer.ProjectData')throw new Error('対応していないJSON形式です');
- let data=Array.isArray(incoming)?{elements:incoming}:(incoming.project||incoming);
- if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('プロジェクトデータが見つかりません');
- const hasContent=['projectSettings','assets','elements','snapSettings'].some(key=>Object.prototype.hasOwnProperty.call(data,key))||typeof data.name==='string';
- if(!hasContent)throw new Error('プロジェクト設定・素材・要素のデータが見つかりません');
- if(data.projectSettings!==undefined&&(!data.projectSettings||typeof data.projectSettings!=='object'||Array.isArray(data.projectSettings)))throw new Error('projectSettingsの形式が不正です');
- if(data.assets!==undefined&&!Array.isArray(data.assets))throw new Error('assetsは配列である必要があります');
- if(data.elements!==undefined&&!Array.isArray(data.elements))throw new Error('elementsは配列である必要があります');
- if(data.snapSettings!==undefined&&(!data.snapSettings||typeof data.snapSettings!=='object'||Array.isArray(data.snapSettings)))throw new Error('snapSettingsの形式が不正です');
- const validateItems=(items,label)=>{const seen=new Set();for(const item of items||[]){if(!item||typeof item!=='object'||item.id===undefined||item.id===null||String(item.id).trim()==='')throw new Error(`${label}にIDのない項目があります`);const id=String(item.id);if(seen.has(id))throw new Error(`${label}内でIDが重複しています: ${id}`);seen.add(id)}};
- validateItems(data.assets,'assets');validateItems(data.elements,'elements');
- return data;
-}
-function mergeProjectData(incoming){const data=normalizeProjectImport(incoming);commit('JSONデータを反映',p=>{if(data.projectSettings)p.projectSettings=deepMerge(p.projectSettings,data.projectSettings);if(Array.isArray(data.assets)){for(const a of data.assets){const i=p.assets.findIndex(x=>x.id===a.id);if(i>=0)p.assets[i]=deepMerge(p.assets[i],a);else p.assets.push(clone(a))}}if(Array.isArray(data.elements)){for(const incomingElement of data.elements){if(incomingElement.delete===true){p.elements=p.elements.filter(x=>x.id!==incomingElement.id);continue}const i=p.elements.findIndex(x=>x.id===incomingElement.id);if(i>=0)p.elements[i]=deepMerge(p.elements[i],incomingElement);else p.elements.push(clone(incomingElement))}}if(data.snapSettings)p.snapSettings=deepMerge(p.snapSettings,data.snapSettings);if(data.name)p.name=data.name});state.selectedId=state.project.elements.at(-1)?.id||null;$('#projectName').value=state.project.name;renderAll()}
-async function importJsonFile(file){try{const txt=await file.text();const parsed=JSON.parse(txt);mergeProjectData(parsed);toast('JSONをID照合して追加・更新しました（含まれない要素は維持）')}catch(e){toast('JSONを読み込めませんでした: '+e.message)}}
-function copyText(text){if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>toast('コピーしました')).catch(()=>fallbackCopy(text))}else fallbackCopy(text)}function fallbackCopy(text){const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove();toast('コピーしました')}
-function applyInspectorValue(target,path,value){setByPath(target,path,value)}
 function openModal(id){const modal=$('#'+id);if(!modal)return;modal.classList.remove('modal-screen-leave');modal.dataset.closing='';modal.classList.add('open');if(id==='softwareSettingsModal'&&typeof refreshRepositoryStorageOverview==='function')void refreshRepositoryStorageOverview()}
 function setApplicationView(view){
  const hub=$('#projectHub'),app=$('#app'),shell=$('#applicationShell');
@@ -16537,77 +16443,7 @@ window.TextVideoEditerAudioEngine=AudioEngine;
 
 
 
-<style id="batchTimelinePlacementStyles">
-.cut-batch-timeline-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 9px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--muted2);font-size:9px}
-.cut-batch-timeline-toolbar[hidden]{display:none!important}
-.cut-batch-timeline-toolbar>span:first-child{font-weight:800;color:var(--text);white-space:nowrap}
-.cut-batch-timeline-hint{margin-right:auto}
-.cut-batch-select{width:16px;height:16px;min-width:16px;flex:0 0 16px;margin:0 2px;accent-color:var(--accent);cursor:pointer}
-.media-library-list.is-grid .media-library-item{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"select select select" "thumb thumb thumb" "info info info" "confirm place remove"}
-.media-library-list.is-grid .media-library-item>.cut-batch-select{grid-area:select;justify-self:start}
-.media-library-list.is-grid [data-insert-project-asset]{grid-area:place;min-width:0}
-.cut-shared-asset-card{grid-template-columns:18px 18px 54px minmax(0,1fr) auto}
-.cut-shared-asset-card>.cut-batch-select{width:15px;height:15px;min-width:15px;margin:0;accent-color:var(--accent)}
-.cut-shared-library-list.is-grid .cut-shared-asset-card{grid-template-columns:18px 18px minmax(0,1fr);grid-template-areas:"select batch actions" "thumb thumb thumb" "copy copy copy"}
-.cut-shared-library-list.is-grid .cut-shared-asset-card>input:first-child{grid-area:select;margin:2px}
-.cut-shared-library-list.is-grid .cut-shared-asset-card>.cut-batch-select{grid-area:batch;margin:2px}
-.batch-timeline-modal{width:min(720px,100%);max-height:min(88vh,900px)}
-.batch-timeline-settings{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:9px;margin:12px 0}
-.batch-timeline-settings .field,.batch-timeline-track-grid .field{min-width:0}
-.batch-timeline-settings input,.batch-timeline-settings select,.batch-timeline-track-grid select{width:100%;min-height:38px;min-width:0}
-.batch-timeline-track-settings{padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);margin-bottom:13px}
-.batch-timeline-track-title,.batch-timeline-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:10px}
-.batch-timeline-track-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.batch-timeline-placement-list{display:grid;gap:6px;max-height:min(34vh,300px);overflow:auto;padding:1px 2px 4px}
-.batch-timeline-placement-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
-.batch-timeline-order{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--panel2);color:var(--muted2);font-size:10px;font-weight:800}
-.batch-timeline-placement-copy{min-width:0;display:grid;gap:3px}
-.batch-timeline-placement-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
-.batch-timeline-placement-copy small{color:var(--muted);font-size:9px}
-.batch-timeline-placement-actions{display:flex;gap:4px}
-.batch-timeline-placement-actions button{min-width:28px;min-height:28px;padding:3px 6px}
-.batch-timeline-placement-actions button:disabled{opacity:.35;cursor:not-allowed}
-.batch-timeline-error{min-height:18px;margin-top:7px;color:var(--danger);font-size:10px}
-.batch-timeline-footer{justify-content:flex-end;margin-top:8px}
-.track-lane-label{display:block;flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);font-size:8px;font-weight:800;max-width:40px}.track-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:600px){.batch-timeline-modal{padding:13px}.batch-timeline-settings{grid-template-columns:1fr 1fr}.batch-timeline-settings .field:first-child{grid-column:1/-1}.batch-timeline-track-grid{grid-template-columns:1fr}.batch-timeline-placement-row{grid-template-columns:25px minmax(0,1fr) auto}.cut-batch-timeline-hint{flex-basis:100%;order:3}.cut-batch-timeline-toolbar button{min-height:32px}}
 
-/* v1.13: track-based timeline lanes */
-.timeline-scroll{max-height:min(52vh,560px);min-height:170px;overflow:auto;overscroll-behavior:contain}
-#timelineTracks{position:relative;min-width:100%}
-.track-group-heading{display:flex;min-height:25px;position:relative;background:var(--panel3);border-bottom:1px solid var(--line)}
-.track-group-name{position:sticky;left:0;z-index:4;width:var(--timeline-label-width,132px);flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;border-right:1px solid var(--border);background:var(--panel3);font-size:9px;color:var(--muted2)}
-.track-group-name strong{font-size:9px;color:var(--text);font-weight:800;white-space:nowrap}
-.track-group-name small{margin-left:auto;color:var(--muted);font-size:8px;white-space:nowrap}
-.track-group-code{display:inline-grid;place-items:center;width:18px;height:16px;border-radius:5px;background:var(--panel2);font:800 8px ui-monospace,monospace;color:var(--accent)}
-.track-group-area{height:25px;position:relative;overflow:hidden;background-image:linear-gradient(to right,color-mix(in srgb,var(--line) 45%,transparent) 1px,transparent 1px);background-size:275px 100%}
-.timeline-lane-row{min-height:46px;height:46px;background:var(--stage)}
-.timeline-lane-row .track-name{height:46px;gap:5px}
-.timeline-lane-row .track-type{width:20px;height:18px;border-radius:5px}
-.track-name-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:720}
-.track-item-count{margin-left:auto;flex:none;min-width:15px;text-align:center;padding:1px 4px;border-radius:5px;background:var(--panel3);color:var(--muted);font-size:8px;font-variant-numeric:tabular-nums}
-.timeline-lane-row .track-area{height:46px;min-height:46px;background-image:linear-gradient(to right,color-mix(in srgb,var(--line) 42%,transparent) 1px,transparent 1px);background-size:275px 100%;}
-.timeline-lane-row.is-drop-target{background:color-mix(in srgb,var(--accent) 9%,var(--stage))}
-.timeline-lane-row.is-drop-target .track-name{background:color-mix(in srgb,var(--accent) 13%,var(--panel2));color:var(--text)}
-.timeline-lane-row.is-drop-target .track-area{outline:1px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:-1px;background-color:color-mix(in srgb,var(--accent) 5%,var(--stage))}
-.timeline-lane-row .track-area:empty::after{content:'素材をここへドロップ';position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:8px;letter-spacing:.02em;color:var(--muted);opacity:0;pointer-events:none;transition:opacity .12s ease}
-.timeline-lane-row.is-drop-target .track-area:empty::after{opacity:.9}
-.timeline-lane-row .clip{top:6px;height:34px;line-height:20px;border-radius:6px}
-.clip.video{background:#bdb6f4;color:#282342;border-color:#9388dd}
-.clip.image{background:#f2c69a;color:#45301e;border-color:#d6a16b}
-.clip.audio{background:#a7dec6;color:#173528;border-color:#69b99a}
-.clip.shape{background:#efbac8;color:#43232e;border-color:#d98aa4}
-.clip.text{background:#b7d7e8;color:#203847;border-color:#7eb6d1}
-.timeline-drop-indicator{z-index:8}
-@media(max-width:700px){
- .timeline-scroll{max-height:48vh;min-height:150px}
- .timeline-card{padding:9px}
- .timeline-lane-row,.timeline-lane-row .track-name,.timeline-lane-row .track-area{height:44px;min-height:44px}
- .timeline-lane-row .clip{top:5px;height:33px;padding-left:7px;padding-right:7px}
- .track-group-name{padding:0 6px}
- .track-group-name small,.track-item-count{display:none}
-}
-</style>
 <!-- v1.19: Timeline groups have editable names and persisted palette colors, with keyboard dismissal. -->
 
 
