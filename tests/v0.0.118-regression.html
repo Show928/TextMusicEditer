@@ -282,7 +282,7 @@ code{color:#e4c98c}
 
   if(musicRestore)try{await musicRestore()}catch{}
   if(recoveryProject){
-   try{await api.cleanup([recoveryProject.id])}catch{}
+   try{await app.__V0117Regression.cleanup([recoveryProject.id])}catch{}
   }
   return rows;
  }
