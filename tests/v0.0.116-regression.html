@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>V0.0.116 ブラウザー回帰テスト</title>
+<style>
+:root{color-scheme:dark;background:#171817;color:#e7e5df;font:15px/1.65 system-ui,-apple-system,"Yu Gothic UI","Noto Sans JP",sans-serif}
+*{box-sizing:border-box}
+body{max-width:980px;margin:0 auto;padding:28px 20px 56px}
+h1{font-size:1.55rem;margin:0 0 8px}
+p{color:#b9b8b1}
+.panel{border:1px solid #464842;border-radius:10px;padding:18px;margin:18px 0;background:#20221f}
+button{border:1px solid #a88b4a;border-radius:7px;background:#a88b4a;color:#171817;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+input[type=file]{max-width:100%;margin:8px 0}
+small{color:#aaa99f}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top}
+th{color:#c8c5bb;font-weight:600}
+.status{font-weight:700;white-space:nowrap}
+.pass{color:#9fc69a}.fail{color:#e59c8e}.skip{color:#d2b875}
+#summary{font-weight:700;margin-top:14px}
+iframe{position:fixed;left:-12000px;top:0;width:1280px;height:900px;border:0;opacity:0;pointer-events:none}
+code{color:#e4c98c}
+</style>
+</head>
+<body>
+<h1>V0.0.116 — ブラウザー回帰テスト</h1>
+<p>このページは、既存アプリのIndexedDB・旧形式変換・保存／再読込・Undo/Redoを、同じブラウザープロファイル内で一時データを使って確認します。テスト用レコードは終了時に削除します。</p>
+<section class="panel">
+ <strong>旧プロジェクト実ファイル（任意）</strong>
+ <p>所有している旧形式の <code>.tveproj</code> を選ぶと、ZIP構造・manifest・素材CRC・V2変換を検証します。元ファイルを編集・上書きせず、読み込んだデータの一時コピーだけを保存してから削除します。</p>
+ <input id="legacyFile" type="file" accept=".tveproj,application/octet-stream">
+ <br><button id="run" disabled>回帰テストを実行</button>
+ <p id="status">アプリを読み込んでいます…</p>
+ <div id="summary"></div>
+ <table><thead><tr><th>結果</th><th>検証項目</th><th>詳細</th></tr></thead><tbody id="results"><tr><td colspan="3">テスト開始前です。</td></tr></tbody></table>
+</section>
+<iframe id="app" title="回帰テスト対象アプリ" src="../index.html?regression=v0.0.116"></iframe>
+
+<script type="text/plain" id="injected">
+window.__V0116_TEST_PROMISE__ = (async function(){
+ const rows=[];
+ const add=(name,ok,detail)=>rows.push({name:name,state:ok?'pass':'fail',detail:String(detail||'')});
+ const skip=(name,detail)=>rows.push({name:name,state:'skip',detail:String(detail||'')});
+ const makeId=()=> 'v0116_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
+ const testIds=[];
+ try{
+  const assertEngine=(name,api)=>{
+   if(!api||typeof api.selfTest!=='function'){add(name,false,'selfTest APIが見つかりません');return}
+   const result=api.selfTest();
+   add(name,result.passed===result.total&&result.total>0,result.passed+'/'+result.total+' checks');
+  };
+  assertEngine('FrameEngine selfTest',window.TextVideoEditerFrameEngine);
+  assertEngine('ProjectDataEngine selfTest',window.TextVideoEditerProjectDataEngine);
+  assertEngine('TimelineEngine selfTest',window.TextVideoEditerTimelineEngine);
+
+  const db=await openDB();
+  const requiredStores=['projects','projectDocuments','projectAssetLinks','autosaves','projectDocumentsV2','projectMigrationBackups'];
+  add('アプリIndexedDBを開く',!!db,db?'version '+db.version:'openDB() returned null');
+  add('既存プロジェクト保存ストア',!!db&&requiredStores.every(name=>db.objectStoreNames.contains(name)),
+   db?requiredStores.filter(name=>db.objectStoreNames.contains(name)).join(', '):'DB unavailable');
+
+  const project=clone(sampleProject());
+  project.id=makeId();project.name='V0.0.116 browser regression';project.schemaVersion='1.0.0';
+  project.assets=[];
+  project.projectSettings={...(project.projectSettings||{}),fps:29.97};
+  project.editorState={...(project.editorState||{}),currentTime:2.25};
+  testIds.push(project.id);
+
+  const saved=await writeProjectRecord(project);
+  add('旧形式プロジェクトをIndexedDBへ保存',saved,'projectId='+project.id);
+  const reread=await getProjectDocument(project.id);
+  add('プロジェクト文書を再読込',!!reread&&reread.name===project.name&&reread.projectSettings.fps===29.97,
+   reread?'name / fps / document fields matched':'保存文書が見つかりません');
+
+  try{
+   const frameData=stage7CreateFrameDocument(reread||project);
+   const validation=window.TextVideoEditerTimelineEngine.validate(frameData);
+   add('旧データからV2フレーム形式へ変換',!!validation&&validation.valid,
+    validation&&validation.valid?'schema '+frameData.schemaVersion:'validation failed: '+((validation&&validation.errors)||[]).join(' / '));
+  }catch(error){add('旧データからV2フレーム形式へ変換',false,error&&error.message)}
+
+  try{
+   ProjectDataEngine.queuePersist(reread||project,true);
+   await ProjectDataEngine.flush(project.id);
+   const v2=await ProjectDataEngine.getV2(project.id);
+   const backup=await ProjectDataEngine.getOriginalBackup(project.id);
+   add('V2シャドウと旧形式バックアップ',!!v2&&!!backup,'v2='+(!!v2)+' / legacyBackup='+(!!backup));
+  }catch(error){add('V2シャドウと旧形式バックアップ',false,error&&error.message)}
+
+  const packageProject=clone(project);
+  packageProject.id='v0116-package-fixture';packageProject.name='V0.0.116 package fixture';packageProject.assets=[];
+  const manifest={format:'TextVideoEditer.ProjectPackage',packageVersion:1,appVersion:'1.0',
+   exportedAt:new Date().toISOString(),project:packageProject,assets:[]};
+  try{
+   const archive=await createStoreZip([{name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})}]);
+   const parsed=await readStoreZip(archive);
+   add('.tveproj ZIP書き出し／再読込',parsed.manifest.project.name===packageProject.name,
+    'manifest + CRC validated; '+archive.size+' bytes');
+   const before=new Set((await getProjectRecords()).map(row=>String(row.id)));
+   const imported=await importProjectPackage(new File([archive],'v0116-regression.tveproj',
+    {type:'application/vnd.textvideoediter.project+zip'}));
+   const after=await getProjectRecords();
+   const row=after.find(item=>!before.has(String(item.id))&&item.name===packageProject.name+'（読み込み）');
+   const importedId=row&&row.id?String(row.id):'';
+   if(importedId)testIds.push(importedId);
+   const importedDoc=importedId?await getProjectDocument(importedId):null;
+   add('.tveprojインポートと保存',!!imported&&!!importedDoc&&importedDoc.elements.length===packageProject.elements.length,
+    importedDoc?'saved as '+importedId:'imported='+imported+'; matching project record not found');
+  }catch(error){add('.tveproj ZIP書き出し／再読込',false,error&&error.message)}
+
+  try{
+   const loaded=await loadProjectIntoEditor(await getProjectDocument(project.id));
+   add('編集画面で旧プロジェクトを開く',loaded!==false&&state.project&&state.project.id===project.id,
+    loaded!==false?'editor state activated':'loadProjectIntoEditor returned false');
+   const originalName=state.project.name;
+   const changedName=originalName+' / redo-check';
+   commit('V0.0.116 Undo/Redo確認',p=>{p.name=changedName});
+   const afterEdit=state.project.name===changedName;
+   undo();
+   const afterUndo=state.project.name===originalName;
+   redo();
+   const afterRedo=state.project.name===changedName;
+   add('編集操作をUndo／Redo',afterEdit&&afterUndo&&afterRedo,
+    'edit='+afterEdit+' / undo='+afterUndo+' / redo='+afterRedo);
+   const flushed=await flushCurrentProjectSave();
+   const savedAgain=await getProjectDocument(project.id);
+   add('Undo／Redo後の保存・再読込',!!flushed&&savedAgain&&savedAgain.name===changedName,
+    'flush='+flushed+' / persisted='+(savedAgain&&savedAgain.name||'not found'));
+   const reopened=await loadProjectIntoEditor(savedAgain);
+   add('保存後のプロジェクト再オープン',reopened!==false&&state.project&&state.project.name===changedName,
+    reopened!==false?'reopened name matched':'reopen failed');
+  }catch(error){add('編集画面でのUndo／Redo回帰',false,error&&error.message)}
+
+  const userFile=window.parent.__V0116_SELECTED_FILE__||null;
+  if(userFile){
+   try{
+    const unpacked=await readStoreZip(userFile);
+    const sourceProject=unpacked.manifest.project;
+    add('選択した旧プロジェクト実ファイル',!!sourceProject&&Array.isArray(sourceProject.elements),
+     userFile.name+' / assets='+unpacked.manifest.assets.length+' / elements='+sourceProject.elements.length);
+    const probe=clone(sourceProject);
+    const sourceProbeId=makeId();probe.id=sourceProbeId;
+    probe.name=String(sourceProject.name||'legacy project')+' [V0.0.116 temp probe]';
+    testIds.push(sourceProbeId);
+    const sourceSaved=await writeProjectRecord(probe);
+    const sourceReread=await getProjectDocument(sourceProbeId);
+    let sourceValid=false,sourceDetail='';
+    if(sourceReread){
+     const migrated=ProjectDataEngine.migrate(sourceReread);
+     sourceValid=ProjectDataEngine.validate(migrated).valid;
+     sourceDetail='save='+sourceSaved+' / migrate='+sourceValid+' / elements='+sourceReread.elements.length;
+    }else sourceDetail='temporary copy could not be read back';
+    add('実ファイルの保存コピー／V2互換検証',sourceSaved&&sourceValid,sourceDetail);
+   }catch(error){add('選択した旧プロジェクト実ファイル',false,error&&error.message)}
+  }else{
+   skip('実旧プロジェクトファイルによる確認','未選択のためサンプル形式での検証のみ。実データの互換確認には .tveproj の選択が必要です。');
+  }
+ }catch(error){
+  add('回帰テスト実行',false,error&&error.stack||error&&error.message||error);
+ }finally{
+  try{
+   if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=0}
+   await projectSaveQueue.catch(()=>null);
+   projectEditorActive=false;projectEditorDirty=false;state.project=null;
+   for(const projectId of testIds){
+    try{await ProjectDataEngine.cancel(projectId)}catch{}
+    try{await removeProjectRecord(projectId)}catch{}
+   }
+   if(testIds.length){
+    const db=await openDB();
+    if(db){
+     await new Promise(resolve=>{
+      try{
+       const tx=db.transaction(['projectDocumentsV2','projectMigrationBackups'],'readwrite');
+       for(const projectId of testIds){
+        tx.objectStore('projectDocumentsV2').delete(projectId);
+        tx.objectStore('projectMigrationBackups').delete(projectId);
+       }
+       tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve;
+      }catch{resolve()}
+     });
+    }
+   }
+   const cleanup=await Promise.all(testIds.map(async projectId=>!(await getProjectDocument(projectId))));
+   add('一時テストデータの後片付け',cleanup.every(Boolean),'temporary project documents removed: '+cleanup.filter(Boolean).length+'/'+cleanup.length);
+  }catch(error){add('一時テストデータの後片付け',false,error&&error.message)}
+ }
+ return rows;
+})();
+</script>
+
+<script>
+(() => {
+ 'use strict';
+ const frame=document.getElementById('app');
+ const runButton=document.getElementById('run');
+ const fileInput=document.getElementById('legacyFile');
+ const status=document.getElementById('status');
+ const results=document.getElementById('results');
+ const summary=document.getElementById('summary');
+ let ready=false,running=false;
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function waitForApp(){
+  const deadline=Date.now()+45000;
+  while(Date.now()<deadline){
+   try{
+    const win=frame.contentWindow;
+    if(win&&win.document&&win.document.getElementById('hubProjectsView')
+      &&win.TextVideoEditerFrameEngine&&win.TextVideoEditerFrameEngine.selfTest
+      &&win.TextVideoEditerProjectDataEngine&&win.TextVideoEditerProjectDataEngine.selfTest
+      &&win.TextVideoEditerTimelineEngine&&win.TextVideoEditerTimelineEngine.selfTest){
+     ready=true;runButton.disabled=false;status.textContent='アプリの読み込みが完了しました。';return;
+    }
+   }catch(error){status.textContent='アプリへのアクセスを確認しています…'}
+   await wait(200);
+  }
+  status.textContent='アプリを読み込めませんでした。同一オリジンのHTTPサーバーまたはGitHub Pagesから開いてください。';
+ }
+ frame.addEventListener('load',waitForApp);
+ if(frame.contentDocument&&frame.contentDocument.readyState==='complete')waitForApp();
+ function render(rows){
+  results.innerHTML='';
+  for(const row of rows){
+   const tr=document.createElement('tr');
+   const a=document.createElement('td');a.className='status '+row.state;
+   a.textContent=row.state==='pass'?'PASS':row.state==='fail'?'FAIL':'SKIP';
+   const b=document.createElement('td');b.textContent=row.name;
+   const c=document.createElement('td');c.textContent=row.detail||'';
+   tr.append(a,b,c);results.append(tr);
+  }
+  const pass=rows.filter(x=>x.state==='pass').length;
+  const fail=rows.filter(x=>x.state==='fail').length;
+  const skip=rows.filter(x=>x.state==='skip').length;
+  summary.textContent='PASS '+pass+' / FAIL '+fail+' / SKIP '+skip;
+  summary.className=fail?'fail':'pass';
+ }
+ async function runTests(){
+  if(running||!ready)return;
+  running=true;runButton.disabled=true;status.textContent='テストを実行しています…';summary.textContent='';
+  window.__V0116_SELECTED_FILE__=fileInput.files&&fileInput.files[0]||null;
+  const win=frame.contentWindow;
+  const script=win.document.createElement('script');
+  script.textContent=document.getElementById('injected').textContent;
+  win.document.head.append(script);
+  try{
+   const timeout=wait(120000).then(()=>{throw new Error('テストが120秒以内に完了しませんでした')});
+   const rows=await Promise.race([win.__V0116_TEST_PROMISE__,timeout]);
+   render(rows);status.textContent='テストが終了しました。FAIL項目とSKIP項目を確認してください。';
+  }catch(error){
+   render([{name:'テストランナー',state:'fail',detail:error&&error.message||String(error)}]);
+   status.textContent='テストランナーが異常終了しました。';
+  }finally{running=false;runButton.disabled=false}
+ }
+ runButton.addEventListener('click',runTests);
+})();
+</script>
+</body>
+</html>
