@@ -344,46 +344,67 @@ V0.0.114のメディア資源寿命整理に続き、FrameEngine／ProjectDataEn
 - 次段階では実ブラウザーで旧プロジェクトの読み書きとUndo/Redoを回帰し、結果が確認できるまでFrame／ProjectData／Timelineの公開APIと互換エンジンを維持します。
 
 
-## V0.0.116 — 旧プロジェクトのブラウザー回帰試験基盤
+## V0.0.116 — 旧プロジェクトのブラウザー回帰検証
 
-V0.0.115で単体検証に留まっていた旧プロジェクトの読み書き・Undo/Redoを、ブラウザー上で再現するための回帰ランナーを追加しました。中核エンジンやアプリの保存経路は変更せず、実行用ページだけを追加しています。
+V0.0.115で単体テストに留まっていた保存・読込・履歴変換を、GitHub Actions上のHeadless Chromiumで実行しました。
 
-### 追加ファイル
+### 実装
 
-- `tests/v0.0.116-regression.html`
-  - 同一オリジンの `index.html` をiframeで起動し、アプリの実グローバルAPIとIndexedDBを通して確認する。
-  - FrameEngine／ProjectDataEngine／TimelineEngineのselfTestを再実行する。
-  - IndexedDBの主要ストア、旧形式プロジェクトの保存・読込、V2フレーム移行、V2シャドウと旧形式バックアップを確認する。
-  - `.tveproj`パッケージのZIP生成・再読込・インポート・保存を確認する。
-  - 編集画面を開き、変更・Undo・Redo・保存・再読込・再オープンまで確認する。
-  - 一時テスト用プロジェクトとV2／バックアップレコードを最後に削除する。
+- `tests/v0.0.116-regression.html`：同一オリジンでアプリを起動するブラウザー回帰ページ。
+- `tests/v0.0.116-regression.mjs`：Playwrightでサーバー起動、テスト操作、結果集計を行うNode.jsランナー。
+- `.github/workflows/v0.0.116-browser-regression.yml`：`index.html`／`tests/**`変更時にChromium試験を実行。
+- `index.html`：`?regression=v0.0.116` の場合だけ利用可能なテストブリッジを追加。通常起動では公開しない。
+- 旧エディターDOMが未マウントの場合、`renderAll()` が削除済みの `#seekRange` 等にアクセスしないようガードを追加。履歴と保存の状態更新は続行する。
 
-### 実ファイルの検査方式
+FrameEngine／ProjectDataEngine／TimelineEngineの計算・保存形式・公開API、Preview／Playback公開API、Music Studioおよび共有素材ライブラリの中核処理は変更していません。
 
-ページ上でユーザー所有の旧 `.tveproj` を任意選択できます。選択したファイルは読み込み専用で解析し、manifestと素材CRCを検証したうえで、プロジェクトIDを変更した一時コピーをIndexedDBに保存し、ProjectDataEngineの移行・検証を行います。元ファイルへの書き戻しは行いません。ファイル未選択の場合は実ファイル検査をSKIPとして表示します。
+### Chromium CI結果
+
+実行：[GitHub Actions — Chromium regression](https://github.com/Show928/TextMusicEditer/actions/runs/48046967069)
+
+| 項目 | 結果 |
+|---|---:|
+| FrameEngine selfTest | 13 / 13 |
+| ProjectDataEngine selfTest | 18 / 18 |
+| TimelineEngine selfTest | 29 / 29 |
+| IndexedDB起動／version | PASS／v7 |
+| 保存ストア確認 | PASS |
+| 旧形式fixture保存・再読込 | PASS |
+| 旧形式→V2フレーム移行 | PASS |
+| V2シャドウ＋旧形式バックアップ | PASS／両方生成・status=current |
+| `.tveproj` fixture ZIP／インポート／保存 | PASS |
+| スナップショットUndo／Redo | PASS |
+| Timeline change set Undo／Redo | PASS |
+| Undo／Redo後の保存・再読込・再オープン | PASS |
+| 一時データ削除 | 2件削除／残存0件 |
+| ブラウザーpage error | 0件 |
+
+**合計：17 PASS／0 FAIL／1 SKIP**
+
+Timeline change setの位置は開始45フレーム、Undo後45、編集後57、Redo後57を確認しました。V2保存はシャドウと旧形式バックアップの両方が存在し、状態は`current`でした。
+
+### SKIPと未検証事項
+
+- ユーザー所有の実旧 `.tveproj` は提供されていないため、実データファイル検査はSKIP。今回のZIP fixtureはmanifestと空の素材配列を使用しており、実プロジェクトの素材Blobや古い版ごとの実データ構造までは検証していません。
+- 旧エディターDOMは削除済みのため、旧タイムラインUIの視覚操作試験ではありません。プロジェクトデータの読み書きと履歴適用APIをブラウザー上で確認しています。
+- Safari／iOS／Android、PC／タブレットの表示・操作、Music Studio、MIDI/WAV、長時間メモリ・デコーダー解放は未実施。
 
 ### V0.0.116 静的検証
 
 | 項目 | 結果 |
 |---|---:|
-| index.html Blob SHA | `d7b910c410f56b1aa511fc7f45345541a004938` |
-| index.html文字数 | 1,902,962 |
+| index.html文字数 | 1,912,805 |
+| index.html Blob SHA | `ba5d2484be6af73d3b3fabd83a1bca71e2eb0d6a` |
 | JavaScript script要素／構文解析 | 14 / 14 |
 | script/style外のHTML ID | 302 |
 | 重複ID | 0 |
-| script/style外のdiv開閉 | 376 / 376 |
-| 回帰ランナーのスクリプト構文解析 | 2 / 2 |
+| script/style外div開閉 | 376 / 376 |
+| 回帰テストHTMLのスクリプト構文 | 2 / 2 |
 
-アプリの `index.html` は変更していません。既存のフレーム互換レイヤー、Preview／Playback公開API、Music Studio、共有素材ライブラリも変更していません。
+### 最新状態
 
-### 実行状態と未実施事項
-
-この記録を作成した時点では、ブラウザー回帰ランナー自体の実行結果は未取得です。上記は静的検査とテスト実行コードの追加を示すもので、IndexedDB実保存やブラウザー上のUndo/Redoが成功したという結果ではありません。
-
-実行手順：
-
-1. リポジトリのルートで `python -m http.server 8000` を起動する。
-2. `http://localhost:8000/tests/v0.0.116-regression.html` を同じブラウザーで開く。
-3. 「回帰テストを実行」を押す。実データ確認には旧 `.tveproj` を任意選択する。
-
-未実施：Chromiumでのランナー実行、ユーザー所有の実旧プロジェクトによる検査、Safari／モバイル実機、PC／タブレットUI回帰、MIDI/WAV、長時間メモリ・デコーダー解放。結果確認が終わるまでFrameEngine／ProjectDataEngine／TimelineEngineと公開APIは維持します。
+- 最新版：V0.0.116
+- Chromium fixture回帰：17 PASS／0 FAIL／1 SKIP
+- 実ユーザーの旧プロジェクトファイル検査：未実施
+- FrameEngine／ProjectDataEngine／TimelineEngineおよびPreview／Playback公開API：維持
+- 次段階では実旧ファイルと素材Blobを含む読込・保存・復元を確認し、PC／モバイルおよびMusic Studioの回帰を進める。
