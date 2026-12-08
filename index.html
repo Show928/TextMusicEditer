@@ -15665,22 +15665,36 @@ if (document.readyState === 'complete') scheduleRepositoryInventory();
 else window.addEventListener('load', scheduleRepositoryInventory, { once: true });
 
 
-/* V0.0.116 regression bridge: available only inside the explicit test URL. */
-if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116') {
- const v0116OwnedProjectIds = new Set();
- const v0116Owns = id => v0116OwnedProjectIds.has(String(id));
- const v0116RequireOwned = id => {
+/* V0.0.117 regression bridge: enabled only by the explicit test URL. */
+if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117') {
+ const v0117OwnedProjectIds = new Set();
+ const v0117OwnedAssetIds = new Set();
+ const v0117Owns = id => v0117OwnedProjectIds.has(String(id));
+ const v0117RequireOwned = id => {
   const key=String(id||'');
-  if(!v0116Owns(key))throw new Error('回帰テストが作成したプロジェクト以外は操作できません');
+  if(!v0117Owns(key))throw new Error('回帰テストが作成したプロジェクト以外は操作できません');
   return key;
  };
- window.__V0116Regression = Object.freeze({
+ const v0117TrackProject = project => {
+  if(project?.id)v0117OwnedProjectIds.add(String(project.id));
+  for(const asset of project?.assets||[])if(asset?.id)v0117OwnedAssetIds.add(String(asset.id));
+ };
+ const v0117SameBlob = async (a,b) => {
+  if(!a||!b||a.size!==b.size||a.type!==b.type)return false;
+  const [left,right]=await Promise.all([a.arrayBuffer(),b.arrayBuffer()]);
+  const x=new Uint8Array(left),y=new Uint8Array(right);
+  for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;
+  return true;
+ };
+ window.__V0117Regression = Object.freeze({
+  getRuntimeInfo(){
+   return {viewportWidth:window.innerWidth,viewportHeight:window.innerHeight,devicePixelRatio:window.devicePixelRatio,
+    coarsePointer:!!window.matchMedia?.('(pointer: coarse)').matches,maxTouchPoints:Number(navigator.maxTouchPoints)||0};
+  },
   getEngineResults(){
-   return {
-    frame:window.TextVideoEditerFrameEngine?.selfTest?.()||null,
+   return {frame:window.TextVideoEditerFrameEngine?.selfTest?.()||null,
     project:window.TextVideoEditerProjectDataEngine?.selfTest?.()||null,
-    timeline:window.TextVideoEditerTimelineEngine?.selfTest?.()||null
-   };
+    timeline:window.TextVideoEditerTimelineEngine?.selfTest?.()||null};
   },
   async getDatabaseInfo(){
    const db=await openDB();
@@ -15688,33 +15702,43 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116'
   },
   createLegacyFixture(){
    const project=clone(sampleProject());
-   project.id=uid('v0116');
-   project.name='V0.0.116 browser regression';
+   project.id=uid('v0117');
+   project.name='V0.0.117 browser regression';
    project.schemaVersion='1.0.0';
    project.assets=[];
    project.projectSettings={...(project.projectSettings||{}),fps:29.97};
    project.elements=[{
-    id:uid('v0116_clip'),type:'text',role:'subtitle',name:'Regression title',
-    content:'Legacy project test fixture',
-    timing:{timelineStart:1.5,duration:3},
-    transform:{x:120,y:820,width:960,height:120,rotation:0,opacity:1,zIndex:1},
-    style:{fontSize:48,color:'#ffffff',backgroundColor:'transparent'},
-    effects:{cutEdit:[],effectEdit:[]},metadata:{regressionFixture:true}
+    id:uid('v0117_clip'),type:'image',role:'overlay',name:'Regression image',
+    content:'',timing:{timelineStart:1.5,duration:3},
+    transform:{x:120,y:120,width:320,height:180,rotation:0,opacity:1,zIndex:1},
+    style:{backgroundColor:'transparent'},effects:{cutEdit:[],effectEdit:[]},
+    metadata:{regressionFixture:true}
    }];
    project.editorState={...(project.editorState||{}),currentTime:2.25,selectedId:project.elements[0].id};
    return project;
   },
+  async createAssetFixture(){
+   const project=this.createLegacyFixture();
+   const assetId=uid('v0117_asset');
+   const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ9sAAAAASUVORK5CYII='),character=>character.charCodeAt(0));
+   const blob=new Blob([png],{type:'image/png'});
+   const asset={id:assetId,type:'image',name:'v0117-pixel.png',mimeType:'image/png',size:blob.size,
+    metadata:{mimeType:'image/png',size:blob.size},tags:['v0.0.117','fixture'],favorite:true};
+   if(!await saveBlob(assetId,blob))throw new Error('回帰用素材BlobをIndexedDBへ保存できません');
+   if(!await saveAssetLibraryRecord(asset)){await deleteBlob(assetId);throw new Error('回帰用素材ライブラリ情報を保存できません');}
+   v0117OwnedAssetIds.add(assetId);
+   project.assets=[{id:assetId,type:'image',name:asset.name,metadata:{mimeType:'image/png',size:blob.size}}];
+   project.elements[0].assetId=assetId;
+   return {project,assetId,blobSize:blob.size};
+  },
   async saveProject(project){
-   if(!project||!/^v0116_/.test(String(project.id||'')))throw new Error('一時テスト用のプロジェクトIDが必要です');
+   if(!project||!/^v0117_/.test(String(project.id||'')))throw new Error('一時テスト用のプロジェクトIDが必要です');
    const ok=await writeProjectRecord(project);
-   if(ok)v0116OwnedProjectIds.add(String(project.id));
+   if(ok)v0117TrackProject(project);
    return ok;
   },
-  async listProjectRecords(){
-   return (await getProjectRecords()).map(row=>({id:String(row.id),name:String(row.name||'')}));
-  },
   async getProjectDocument(id){
-   v0116RequireOwned(id);
+   v0117RequireOwned(id);
    const project=await getProjectDocument(String(id));
    return project?clone(project):null;
   },
@@ -15723,70 +15747,176 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116'
    const validation=window.TextVideoEditerTimelineEngine?.validate?.(frameData);
    return {valid:!!validation?.valid,errors:validation?.errors||[],data:clone(frameData)};
   },
+  testLegacyMigrations(){
+   const noVersion=this.createLegacyFixture();
+   delete noVersion.schemaVersion;
+   delete noVersion.assets;
+   delete noVersion.projectSettings.fps;
+   delete noVersion.projectSettings.frameRate;
+   const defaulted=ProjectDataEngine.migrate(noVersion);
+   const defaultValidation=ProjectDataEngine.validate(defaulted);
+   const oldRate=this.createLegacyFixture();
+   oldRate.schemaVersion='0.9.0';
+   oldRate.projectSettings.fps=29.97;
+   const rational=ProjectDataEngine.migrate(oldRate);
+   const rationalValidation=ProjectDataEngine.validate(rational);
+   return {
+    noVersion:{ok:defaultValidation.valid,sourceSchemaVersion:defaulted.sourceSchemaVersion,
+     assetsDefaulted:Array.isArray(defaulted.data.assets)&&defaulted.warnings.some(warning=>warning.code==='ASSETS_DEFAULTED'),
+     fps:defaulted.data.projectSettings.frameRate.numerator+'/'+defaulted.data.projectSettings.frameRate.denominator},
+    oldVersion:{ok:rationalValidation.valid,sourceSchemaVersion:rational.sourceSchemaVersion,
+     fps:rational.data.projectSettings.frameRate.numerator+'/'+rational.data.projectSettings.frameRate.denominator}
+   };
+  },
   async persistV2(project){
-   v0116RequireOwned(project?.id);
+   v0117RequireOwned(project?.id);
    ProjectDataEngine.queuePersist(project,true);
    await ProjectDataEngine.flush(project.id);
-   const [v2,backup]=await Promise.all([
-    ProjectDataEngine.getV2(project.id),
-    ProjectDataEngine.getOriginalBackup(project.id)
-   ]);
+   const [v2,backup]=await Promise.all([ProjectDataEngine.getV2(project.id),ProjectDataEngine.getOriginalBackup(project.id)]);
    return {hasV2:!!v2,hasLegacyBackup:!!backup,status:await ProjectDataEngine.getStatus(project.id)};
   },
+  async restoreLegacyBackup(id){
+   v0117RequireOwned(id);
+   const original=await ProjectDataEngine.getOriginalBackup(id);
+   if(!original)return {ok:false,reason:'legacy-backup-not-found'};
+   const current=await getProjectDocument(id);
+   if(!current)return {ok:false,reason:'project-not-found'};
+   const changed=clone(current);
+   changed.name=String(changed.name||'project')+' [modified-before-restore]';
+   if(!await writeProjectRecord(changed))return {ok:false,reason:'modified-snapshot-save-failed'};
+   await ProjectDataEngine.cancel(id);
+   const restored=await ProjectDataEngine.restoreLegacyCopy(id);
+   const reread=await getProjectDocument(id);
+   return {ok:!!restored?.ok&&reread?.name===original.name,
+    originalName:String(original.name||''),rereadName:String(reread?.name||''),restoreResult:restored?.reason||'restored'};
+  },
   async packageRoundTrip(project){
-   v0116RequireOwned(project?.id);
+   v0117RequireOwned(project?.id);
    const packageProject=clone(project);
-   packageProject.id='v0116-package-fixture';
-   packageProject.name='V0.0.116 package fixture '+uid('pkg');
-   packageProject.assets=[];
+   packageProject.id='v0117-package-fixture';
+   packageProject.name='V0.0.117 asset package fixture';
+   const libraryRows=await getAssetLibraryRecords();
+   const libraryById=new Map(libraryRows.map(row=>[String(row.id),row]));
+   const folders=await getLibraryFolders();
+   const entries=[],assetManifest=[],sourceBlobs=new Map();
+   for(let index=0;index<(packageProject.assets||[]).length;index++){
+    const asset=packageProject.assets[index],blob=await readBlob(asset.id);
+    if(!blob)throw new Error('パッケージ対象の素材Blobが見つかりません: '+String(asset.name||asset.id));
+    sourceBlobs.set(String(asset.id),blob);
+    const library=libraryById.get(String(asset.id))||{};
+    const extension=String(asset.name||'').match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase()||'bin';
+    const path='assets/'+String(index+1).padStart(4,'0')+'_'+String(asset.name||asset.id).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_')+'.'+extension;
+    entries.push({name:path,blob});
+    assetManifest.push({id:asset.id,path,name:asset.name||path,type:asset.type||'unknown',
+     mimeType:asset.metadata?.mimeType||blob.type||'application/octet-stream',size:blob.size,
+     tags:Array.isArray(library.tags)?library.tags:[],favorite:!!library.favorite,
+     folderName:folders.find(folder=>folder.id===library.folderId)?.name||'',
+     fingerprint:library.fingerprint||'',fingerprintVersion:Number(library.fingerprintVersion)||0,duplicateOf:library.duplicateOf||''});
+   }
    const manifest={format:'TextVideoEditer.ProjectPackage',packageVersion:1,appVersion:'1.0',
-    exportedAt:new Date().toISOString(),project:packageProject,assets:[]};
-   const archive=await createStoreZip([{name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})}]);
+    exportedAt:new Date().toISOString(),project:packageProject,assets:assetManifest};
+   entries.unshift({name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})});
+   const archive=await createStoreZip(entries);
    const parsed=await readStoreZip(archive);
-   const zipValid=parsed.manifest.project.name===packageProject.name;
+   const zipValid=parsed.manifest.project.name===packageProject.name&&parsed.manifest.assets.length===assetManifest.length&&parsed.total===entries.reduce((sum,entry)=>sum+entry.blob.size,0);
+
+   let crcRejected=false,corruptDetail='';
+   if(assetManifest.length){
+    const bytes=new Uint8Array(await archive.arrayBuffer()),view=new DataView(bytes.buffer);
+    const firstNameLength=view.getUint16(26,true),firstExtraLength=view.getUint16(28,true),firstSize=view.getUint32(22,true);
+    const secondOffset=30+firstNameLength+firstExtraLength+firstSize;
+    if(view.getUint32(secondOffset,true)!==0x04034b50)throw new Error('パッケージ内の素材ZIPエントリーを特定できません');
+    const dataOffset=secondOffset+30+view.getUint16(secondOffset+26,true)+view.getUint16(secondOffset+28,true);
+    const dataSize=view.getUint32(secondOffset+22,true);
+    if(dataSize<1)throw new Error('CRC異常試験用素材が空です');
+    bytes[dataOffset+Math.min(5,dataSize-1)]^=0xff;
+    try{await readStoreZip(new Blob([bytes],{type:'application/vnd.textvideoediter.project+zip'}));}
+    catch(error){crcRejected=true;corruptDetail=String(error?.message||error);}
+   }
+
    const before=new Set((await getProjectRecords()).map(row=>String(row.id)));
-   const imported=await importProjectPackage(new File([archive],'v0116-regression.tveproj',
+   const imported=await importProjectPackage(new File([archive],'v0117-regression.tveproj',
     {type:'application/vnd.textvideoediter.project+zip'}));
    const after=await getProjectRecords();
    const created=after.find(row=>!before.has(String(row.id))&&row.name===packageProject.name+'（読み込み）');
    const id=created?String(created.id):'';
-   if(id)v0116OwnedProjectIds.add(id);
    const document=id?await getProjectDocument(id):null;
-   return {zipValid,imported:!!imported,id,documentValid:!!document&&document.name===packageProject.name+'（読み込み）',archiveBytes:archive.size};
+   if(id)v0117TrackProject(document);
+   const importedAssetResults=[];
+   for(const sourceAsset of packageProject.assets||[]){
+    const mapped=document?.assets?.find(asset=>asset.name===sourceAsset.name&&asset.type===sourceAsset.type);
+    if(mapped){
+     v0117OwnedAssetIds.add(String(mapped.id));
+     const importedBlob=await readBlob(mapped.id),sourceBlob=sourceBlobs.get(String(sourceAsset.id));
+     const record=(await getAssetLibraryRecords()).find(item=>String(item.id)===String(mapped.id));
+     importedAssetResults.push({ok:await v0117SameBlob(sourceBlob,importedBlob),id:String(mapped.id),
+      size:importedBlob?.size||0,libraryRecord:!!record,tags:record?.tags||[],favorite:!!record?.favorite});
+    }else importedAssetResults.push({ok:false,id:'',size:0,libraryRecord:false,tags:[],favorite:false});
+   }
+   const importedAssetIds=new Set((document?.assets||[]).map(asset=>String(asset.id)));
+   const sourceReferenced=(packageProject.elements||[]).map(element=>String(element.assetId||'')).filter(Boolean);
+   const importedReferences=(document?.elements||[]).map(element=>String(element.assetId||'')).filter(Boolean);
+   const referencesRemapped=sourceReferenced.length===importedReferences.length&&importedReferences.every(id=>importedAssetIds.has(id))&&sourceReferenced.every(id=>!importedAssetIds.has(id));
+   return {zipValid,crcRejected,corruptDetail,imported:!!imported,id,
+    documentValid:!!document&&document.assets?.length===packageProject.assets?.length,
+    importedAssetResults,referencesRemapped,archiveBytes:archive.size,
+    sourceAssetCount:packageProject.assets?.length||0};
   },
   async testLegacyProjectFile(file){
    if(!(file instanceof Blob))throw new TypeError('旧プロジェクトファイルが必要です');
+   const name=String(file.name||'').toLowerCase();
+   if(name.endsWith('.json')||String(file.type||'').includes('json')){
+    const source=JSON.parse(await file.text());
+    if(!source||typeof source!=='object'||!source.id||!source.projectSettings||!Array.isArray(source.elements))throw new Error('旧プロジェクトJSONの基本構造が不正です');
+    const project=clone(source);
+    project.id=uid('v0117');
+    project.name=String(source.name||'legacy project')+' [V0.0.117 JSON copy]';
+    const saved=await writeProjectRecord(project);
+    if(saved)v0117TrackProject(project);
+    const stored=saved?await getProjectDocument(project.id):null;
+    const migrated=stored?ProjectDataEngine.migrate(stored):null;
+    const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
+    return {fileName:file.name||'',sourceFormat:'legacy-json',saved:!!saved,readBack:!!stored,
+     migrationValid:!!validation.valid,validationErrors:validation.errors||[],
+     sourceSchemaVersion:String(source.schemaVersion||'1.0.0'),assetCount:source.assets?.length||0,
+     embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length};
+   }
    const unpacked=await readStoreZip(file);
    const source=unpacked.manifest.project;
    if(!source||!Array.isArray(source.elements)||!Array.isArray(source.assets)||!source.projectSettings)throw new Error('旧プロジェクトのmanifestが不正です');
-   const project=clone(source);
-   project.id=uid('v0116');
-   project.name=String(source.name||'legacy project')+' [V0.0.116 temporary copy]';
-   const saved=await writeProjectRecord(project);
-   if(saved)v0116OwnedProjectIds.add(String(project.id));
-   const stored=saved?await getProjectDocument(project.id):null;
-   let migrationValid=false,validationErrors=[];
-   if(stored){
-    const migrated=ProjectDataEngine.migrate(stored);
-    const validation=ProjectDataEngine.validate(migrated);
-    migrationValid=!!validation.valid;
-    validationErrors=validation.errors||[];
+   const before=new Set((await getProjectRecords()).map(row=>String(row.id)));
+   const imported=await importProjectPackage(file);
+   const rows=await getProjectRecords();
+   const created=rows.find(row=>!before.has(String(row.id))&&row.name===String(source.name||'プロジェクト')+'（読み込み）');
+   const id=created?String(created.id):'';
+   const project=id?await getProjectDocument(id):null;
+   if(project)v0117TrackProject(project);
+   const assetResults=[];
+   for(const asset of project?.assets||[]){
+    const blob=await readBlob(asset.id);
+    const library=(await getAssetLibraryRecords()).find(row=>String(row.id)===String(asset.id));
+    assetResults.push({ok:!!blob&&blob.size===Number(asset.metadata?.size||blob.size),size:blob?.size||0,libraryRecord:!!library,id:String(asset.id)});
    }
-   return {fileName:file.name||'',archiveBytes:file.size,assetCount:unpacked.manifest.assets.length,
-    elementCount:source.elements.length,saved:!!saved,readBack:!!stored,migrationValid,
-    validationErrors,projectId:saved?String(project.id):''};
+   const assetIds=new Set((project?.assets||[]).map(asset=>String(asset.id)));
+   const referenced=(project?.elements||[]).map(element=>String(element.assetId||'')).filter(Boolean);
+   const referencesValid=referenced.every(assetId=>assetIds.has(assetId));
+   const migrated=project?ProjectDataEngine.migrate(project):null;
+   const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
+   return {fileName:file.name||'',sourceFormat:'project-package',archiveBytes:file.size,assetCount:unpacked.manifest.assets.length,
+    elementCount:source.elements.length,imported:!!imported,readBack:!!project,migrationValid:!!validation.valid,
+    validationErrors:validation.errors||[],assetResults,referencesValid,projectId:id};
   },
   async openProject(id){
-   v0116RequireOwned(id);
+   v0117RequireOwned(id);
    const project=await getProjectDocument(id);
    if(!project)throw new Error('保存済みのテストプロジェクトが見つかりません');
    const result=await loadProjectIntoEditor(project);
    return {ok:result!==false&&String(state.project?.id||'')===String(id),id:String(state.project?.id||''),name:String(state.project?.name||'')};
   },
   runSnapshotUndoRedo(){
-   if(!state.project||!v0116Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
+   if(!state.project||!v0117Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
    const before=String(state.project.name||''),changed=before+' / redo-check';
-   commit('V0.0.116 Undo/Redo確認',project=>{project.name=changed});
+   commit('V0.0.117 Undo/Redo確認',project=>{project.name=changed});
    const afterEdit=state.project.name===changed;
    undo();
    const afterUndo=state.project.name===before;
@@ -15795,17 +15925,14 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116'
    return {ok:afterEdit&&afterUndo&&afterRedo,afterEdit,afterUndo,afterRedo,before,changed};
   },
   runTimelineUndoRedo(){
-   if(!state.project||!v0116Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
-   const before=clone(state.project);
-   const data=stage7CreateFrameDocument(before);
-   const source=data.elements?.[0];
+   if(!state.project||!v0117Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
+   const before=clone(state.project),data=stage7CreateFrameDocument(before),source=data.elements?.[0];
    if(!source)throw new Error('テスト用タイムライン要素がありません');
-   const engine=window.TextVideoEditerTimelineEngine;
-   const moved=engine.moveElements(data,String(source.id),12,{minStartFrame:0});
+   const moved=window.TextVideoEditerTimelineEngine.moveElements(data,String(source.id),12,{minStartFrame:0});
    if(!moved.changeSet?.changes?.length)throw new Error('タイムライン移動のchange setが生成されませんでした');
    const after=stage7ApplyFrameDataToLegacy(before,moved.document,[moved.changeSet]);
    state.project=after;
-   state.undo.push({label:'V0.0.116 Timeline Undo/Redo',before,after:clone(after),timelineChangeSets:[moved.changeSet]});
+   state.undo.push({label:'V0.0.117 Timeline Undo/Redo',before,after:clone(after),timelineChangeSets:[moved.changeSet]});
    state.redo=[];
    const beforeFrame=source.frameTiming.startFrame;
    undo();
@@ -15818,45 +15945,51 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116'
    return {ok:undoFrame===beforeFrame&&redoFrame===afterFrame,beforeFrame,undoFrame,afterFrame,redoFrame};
   },
   async flushAndRead(id){
-   v0116RequireOwned(id);
-   const flushed=await flushCurrentProjectSave();
-   const stored=await getProjectDocument(id);
+   v0117RequireOwned(id);
+   const flushed=await flushCurrentProjectSave(),stored=await getProjectDocument(id);
    return {flushed:!!flushed,name:String(stored?.name||''),ok:!!flushed&&!!stored};
   },
   async reopenProject(id){
-   v0116RequireOwned(id);
-   const project=await getProjectDocument(id);
-   const result=project?await loadProjectIntoEditor(project):false;
+   v0117RequireOwned(id);
+   const project=await getProjectDocument(id),result=project?await loadProjectIntoEditor(project):false;
    return {ok:result!==false&&String(state.project?.id||'')===String(id),name:String(state.project?.name||'')};
   },
   async cleanup(ids){
    if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=0}
    await projectSaveQueue.catch(()=>null);
-   if(state.project&&v0116Owns(state.project.id)){
+   if(state.project&&v0117Owns(state.project.id)){
     projectEditorActive=false;projectEditorDirty=false;state.project=null;state.undo=[];state.redo=[];
    }
-   try{stage7DisposeProjectMediaResources('v0.0.116-regression-cleanup')}catch{}
-   const owned=[...new Set((ids||[]).map(String))].filter(id=>v0116Owns(id));
+   try{stage7DisposeProjectMediaResources('v0.0.117-regression-cleanup')}catch{}
+   const owned=[...new Set((ids||[]).map(String))].filter(id=>v0117Owns(id));
    for(const id of owned){
     try{await ProjectDataEngine.cancel(id)}catch{}
     try{await removeProjectRecord(id)}catch{}
    }
+   const assetIds=[...v0117OwnedAssetIds];
    const db=await openDB();
-   if(db&&owned.length){
+   if(db){
     await new Promise(resolve=>{
      try{
-      const tx=db.transaction(['projectDocumentsV2','projectMigrationBackups'],'readwrite');
-      for(const id of owned){
-       tx.objectStore('projectDocumentsV2').delete(id);
-       tx.objectStore('projectMigrationBackups').delete(id);
-      }
+      const tx=db.transaction(['projectDocumentsV2','projectMigrationBackups','assetLibrary','blobs'],'readwrite');
+      for(const id of owned){tx.objectStore('projectDocumentsV2').delete(id);tx.objectStore('projectMigrationBackups').delete(id);}
+      for(const id of assetIds){tx.objectStore('assetLibrary').delete(id);tx.objectStore('blobs').delete(id);tx.objectStore('blobs').delete(HUB_ASSET_THUMB_PREFIX+id);}
       tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve;
      }catch{resolve()}
     });
    }
-   const remaining=await Promise.all(owned.map(async id=>!!(await getProjectDocument(id))));
-   owned.forEach(id=>v0116OwnedProjectIds.delete(id));
-   return {ok:remaining.every(value=>!value),removed:owned.length,remaining:remaining.filter(Boolean).length};
+   try{
+    const rows=JSON.parse(localStorage.getItem(LIBRARY_INDEX_KEY)||'[]');
+    localStorage.setItem(LIBRARY_INDEX_KEY,JSON.stringify(rows.filter(row=>!assetIds.includes(String(row.id)))));
+   }catch{}
+   for(const id of assetIds)try{clearHubThumbCache(id)}catch{}
+   const remainingProjects=await Promise.all(owned.map(async id=>!!(await getProjectDocument(id))));
+   const remainingAssets=await Promise.all(assetIds.map(async id=>!!(await readBlob(id))||!!(await idbGet('assetLibrary',id))));
+   owned.forEach(id=>v0117OwnedProjectIds.delete(id));
+   assetIds.forEach(id=>v0117OwnedAssetIds.delete(id));
+   return {ok:remainingProjects.every(value=>!value)&&remainingAssets.every(value=>!value),
+    removedProjects:owned.length,remainingProjects:remainingProjects.filter(Boolean).length,
+    removedAssets:assetIds.length,remainingAssets:remainingAssets.filter(Boolean).length};
   }
  });
 }
