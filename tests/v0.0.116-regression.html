@@ -15,7 +15,6 @@ p{color:#b9b8b1}
 button{border:1px solid #a88b4a;border-radius:7px;background:#a88b4a;color:#171817;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5;cursor:wait}
 input[type=file]{max-width:100%;margin:8px 0}
-small{color:#aaa99f}
 table{width:100%;border-collapse:collapse;margin-top:14px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top}
 th{color:#c8c5bb;font-weight:600}
@@ -28,10 +27,10 @@ code{color:#e4c98c}
 </head>
 <body>
 <h1>V0.0.116 — ブラウザー回帰テスト</h1>
-<p>このページは、既存アプリのIndexedDB・旧形式変換・保存／再読込・Undo/Redoを、同じブラウザープロファイル内で一時データを使って確認します。テスト用レコードは終了時に削除します。</p>
+<p>アプリ本体の回帰専用テスト接続を通じて、IndexedDB・旧形式変換・パッケージ入出力・保存／再読込・Undo/Redoを検証します。作成した一時レコードは終了時に削除します。</p>
 <section class="panel">
  <strong>旧プロジェクト実ファイル（任意）</strong>
- <p>所有している旧形式の <code>.tveproj</code> を選ぶと、ZIP構造・manifest・素材CRC・V2変換を検証します。元ファイルを編集・上書きせず、読み込んだデータの一時コピーだけを保存してから削除します。</p>
+ <p>所有している旧形式の <code>.tveproj</code> を選ぶと、ZIP構造・manifest・素材CRC・保存・V2変換を検査します。元ファイルは変更せず、一時コピーだけを保存・検証後に削除します。</p>
  <input id="legacyFile" type="file" accept=".tveproj,application/octet-stream">
  <br><button id="run" disabled>回帰テストを実行</button>
  <p id="status">アプリを読み込んでいます…</p>
@@ -45,148 +44,103 @@ window.__V0116_TEST_PROMISE__ = (async function(){
  const rows=[];
  const add=(name,ok,detail)=>rows.push({name:name,state:ok?'pass':'fail',detail:String(detail||'')});
  const skip=(name,detail)=>rows.push({name:name,state:'skip',detail:String(detail||'')});
- const makeId=()=> 'v0116_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9);
  const testIds=[];
+ const api=window.__V0116Regression;
  try{
-  const assertEngine=(name,api)=>{
-   if(!api||typeof api.selfTest!=='function'){add(name,false,'selfTest APIが見つかりません');return}
-   const result=api.selfTest();
-   add(name,result.passed===result.total&&result.total>0,result.passed+'/'+result.total+' checks');
-  };
-  assertEngine('FrameEngine selfTest',window.TextVideoEditerFrameEngine);
-  assertEngine('ProjectDataEngine selfTest',window.TextVideoEditerProjectDataEngine);
-  assertEngine('TimelineEngine selfTest',window.TextVideoEditerTimelineEngine);
+  if(!api)throw new Error('回帰専用APIが有効になっていません');
+  const engines=api.getEngineResults();
+  const checkEngine=(name,result)=>add(name,!!result&&result.passed===result.total&&result.total>0,
+   result?result.passed+'/'+result.total+' checks':'engine API missing');
+  checkEngine('FrameEngine selfTest',engines.frame);
+  checkEngine('ProjectDataEngine selfTest',engines.project);
+  checkEngine('TimelineEngine selfTest',engines.timeline);
 
-  const db=await openDB();
-  const requiredStores=['projects','projectDocuments','projectAssetLinks','autosaves','projectDocumentsV2','projectMigrationBackups'];
-  add('アプリIndexedDBを開く',!!db,db?'version '+db.version:'openDB() returned null');
-  add('既存プロジェクト保存ストア',!!db&&requiredStores.every(name=>db.objectStoreNames.contains(name)),
-   db?requiredStores.filter(name=>db.objectStoreNames.contains(name)).join(', '):'DB unavailable');
+  const db=await api.getDatabaseInfo();
+  const required=['projects','projectDocuments','projectAssetLinks','autosaves','projectDocumentsV2','projectMigrationBackups'];
+  add('アプリIndexedDBを開く',db.ok,'version '+db.version);
+  add('既存プロジェクト保存ストア',db.ok&&required.every(name=>db.stores.includes(name)),
+   db.stores.join(', '));
 
-  const project=clone(sampleProject());
-  project.id=makeId();project.name='V0.0.116 browser regression';project.schemaVersion='1.0.0';
-  project.assets=[];
-  project.projectSettings={...(project.projectSettings||{}),fps:29.97};
-  project.editorState={...(project.editorState||{}),currentTime:2.25};
+  const project=api.createLegacyFixture();
   testIds.push(project.id);
-
-  const saved=await writeProjectRecord(project);
+  const saved=await api.saveProject(project);
   add('旧形式プロジェクトをIndexedDBへ保存',saved,'projectId='+project.id);
-  const reread=await getProjectDocument(project.id);
+  let reread=saved?await api.getProjectDocument(project.id):null;
   add('プロジェクト文書を再読込',!!reread&&reread.name===project.name&&reread.projectSettings.fps===29.97,
-   reread?'name / fps / document fields matched':'保存文書が見つかりません');
+   reread?'name / fps / legacy element restored':'saved document not found');
 
+  let frame=null;
   try{
-   const frameData=stage7CreateFrameDocument(reread||project);
-   const validation=window.TextVideoEditerTimelineEngine.validate(frameData);
-   add('旧データからV2フレーム形式へ変換',!!validation&&validation.valid,
-    validation&&validation.valid?'schema '+frameData.schemaVersion:'validation failed: '+((validation&&validation.errors)||[]).join(' / '));
+   if(!reread)throw new Error('保存済みの旧形式文書がありません');
+   frame=api.createFrameDocument(reread);
+   add('旧データからV2フレーム形式へ変換',frame.valid,
+    frame.valid?'V2 frame document validated':'validation: '+frame.errors.join(' / '));
   }catch(error){add('旧データからV2フレーム形式へ変換',false,error&&error.message)}
 
   try{
-   ProjectDataEngine.queuePersist(reread||project,true);
-   await ProjectDataEngine.flush(project.id);
-   const v2=await ProjectDataEngine.getV2(project.id);
-   const backup=await ProjectDataEngine.getOriginalBackup(project.id);
-   add('V2シャドウと旧形式バックアップ',!!v2&&!!backup,'v2='+(!!v2)+' / legacyBackup='+(!!backup));
+   if(!reread)throw new Error('保存済みプロジェクトがありません');
+   const v2=await api.persistV2(reread);
+   add('V2シャドウと旧形式バックアップ',v2.hasV2&&v2.hasLegacyBackup,
+    'v2='+v2.hasV2+' / legacyBackup='+v2.hasLegacyBackup+' / status='+(v2.status?.status||'unknown'));
   }catch(error){add('V2シャドウと旧形式バックアップ',false,error&&error.message)}
 
-  const packageProject=clone(project);
-  packageProject.id='v0116-package-fixture';packageProject.name='V0.0.116 package fixture';packageProject.assets=[];
-  const manifest={format:'TextVideoEditer.ProjectPackage',packageVersion:1,appVersion:'1.0',
-   exportedAt:new Date().toISOString(),project:packageProject,assets:[]};
+  let importedId='';
   try{
-   const archive=await createStoreZip([{name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})}]);
-   const parsed=await readStoreZip(archive);
-   add('.tveproj ZIP書き出し／再読込',parsed.manifest.project.name===packageProject.name,
-    'manifest + CRC validated; '+archive.size+' bytes');
-   const before=new Set((await getProjectRecords()).map(row=>String(row.id)));
-   const imported=await importProjectPackage(new File([archive],'v0116-regression.tveproj',
-    {type:'application/vnd.textvideoediter.project+zip'}));
-   const after=await getProjectRecords();
-   const row=after.find(item=>!before.has(String(item.id))&&item.name===packageProject.name+'（読み込み）');
-   const importedId=row&&row.id?String(row.id):'';
+   if(!reread)throw new Error('保存済みプロジェクトがありません');
+   const packaged=await api.packageRoundTrip(reread);
+   importedId=packaged.id||'';
    if(importedId)testIds.push(importedId);
-   const importedDoc=importedId?await getProjectDocument(importedId):null;
-   add('.tveprojインポートと保存',!!imported&&!!importedDoc&&importedDoc.elements.length===packageProject.elements.length,
-    importedDoc?'saved as '+importedId:'imported='+imported+'; matching project record not found');
-  }catch(error){add('.tveproj ZIP書き出し／再読込',false,error&&error.message)}
+   add('.tveproj ZIP書き出し／再読込',packaged.zipValid,
+    'manifest + CRC validated; '+packaged.archiveBytes+' bytes');
+   add('.tveprojインポートと保存',packaged.imported&&packaged.documentValid,
+    'imported='+packaged.imported+' / document='+packaged.documentValid+' / id='+(importedId||'not found'));
+  }catch(error){
+   add('.tveproj ZIP書き出し／再読込',false,error&&error.message);
+   add('.tveprojインポートと保存',false,'package importer did not complete');
+  }
 
   try{
-   const loaded=await loadProjectIntoEditor(await getProjectDocument(project.id));
-   add('編集画面で旧プロジェクトを開く',loaded!==false&&state.project&&state.project.id===project.id,
-    loaded!==false?'editor state activated':'loadProjectIntoEditor returned false');
-   const originalName=state.project.name;
-   const changedName=originalName+' / redo-check';
-   commit('V0.0.116 Undo/Redo確認',p=>{p.name=changedName});
-   const afterEdit=state.project.name===changedName;
-   undo();
-   const afterUndo=state.project.name===originalName;
-   redo();
-   const afterRedo=state.project.name===changedName;
-   add('編集操作をUndo／Redo',afterEdit&&afterUndo&&afterRedo,
-    'edit='+afterEdit+' / undo='+afterUndo+' / redo='+afterRedo);
-   const flushed=await flushCurrentProjectSave();
-   const savedAgain=await getProjectDocument(project.id);
-   add('Undo／Redo後の保存・再読込',!!flushed&&savedAgain&&savedAgain.name===changedName,
-    'flush='+flushed+' / persisted='+(savedAgain&&savedAgain.name||'not found'));
-   const reopened=await loadProjectIntoEditor(savedAgain);
-   add('保存後のプロジェクト再オープン',reopened!==false&&state.project&&state.project.name===changedName,
-    reopened!==false?'reopened name matched':'reopen failed');
+   if(!saved)throw new Error('旧形式プロジェクトの保存に失敗しました');
+   const opened=await api.openProject(project.id);
+   add('編集画面で旧プロジェクトを開く',opened.ok,'editor project id='+opened.id);
+   const snapshotHistory=api.runSnapshotUndoRedo();
+   add('編集操作をUndo／Redo',snapshotHistory.ok,
+    'edit='+snapshotHistory.afterEdit+' / undo='+snapshotHistory.afterUndo+' / redo='+snapshotHistory.afterRedo);
+   const timelineHistory=api.runTimelineUndoRedo();
+   add('タイムラインchange setのUndo／Redo',timelineHistory.ok,
+    'before='+timelineHistory.beforeFrame+' / undo='+timelineHistory.undoFrame+
+    ' / moved='+timelineHistory.afterFrame+' / redo='+timelineHistory.redoFrame);
+   const flushed=await api.flushAndRead(project.id);
+   add('Undo／Redo後の保存・再読込',flushed.ok&&flushed.name===snapshotHistory.changed,
+    'flush='+flushed.flushed+' / persisted='+flushed.name);
+   const reopened=await api.reopenProject(project.id);
+   add('保存後のプロジェクト再オープン',reopened.ok&&reopened.name===snapshotHistory.changed,
+    'reopened='+reopened.ok+' / name='+reopened.name);
   }catch(error){add('編集画面でのUndo／Redo回帰',false,error&&error.message)}
 
   const userFile=window.parent.__V0116_SELECTED_FILE__||null;
   if(userFile){
    try{
-    const unpacked=await readStoreZip(userFile);
-    const sourceProject=unpacked.manifest.project;
-    add('選択した旧プロジェクト実ファイル',!!sourceProject&&Array.isArray(sourceProject.elements),
-     userFile.name+' / assets='+unpacked.manifest.assets.length+' / elements='+sourceProject.elements.length);
-    const probe=clone(sourceProject);
-    const sourceProbeId=makeId();probe.id=sourceProbeId;
-    probe.name=String(sourceProject.name||'legacy project')+' [V0.0.116 temp probe]';
-    testIds.push(sourceProbeId);
-    const sourceSaved=await writeProjectRecord(probe);
-    const sourceReread=await getProjectDocument(sourceProbeId);
-    let sourceValid=false,sourceDetail='';
-    if(sourceReread){
-     const migrated=ProjectDataEngine.migrate(sourceReread);
-     sourceValid=ProjectDataEngine.validate(migrated).valid;
-     sourceDetail='save='+sourceSaved+' / migrate='+sourceValid+' / elements='+sourceReread.elements.length;
-    }else sourceDetail='temporary copy could not be read back';
-    add('実ファイルの保存コピー／V2互換検証',sourceSaved&&sourceValid,sourceDetail);
+    const bytes=await userFile.arrayBuffer();
+    const localFile=new File([bytes],userFile.name,{type:userFile.type||'application/octet-stream'});
+    const legacy=await api.testLegacyProjectFile(localFile);
+    if(legacy.projectId)testIds.push(legacy.projectId);
+    add('選択した旧プロジェクト実ファイル',legacy.saved&&legacy.readBack&&legacy.migrationValid,
+     legacy.fileName+' / assets='+legacy.assetCount+' / elements='+legacy.elementCount+
+     ' / migrated='+legacy.migrationValid+' / validation='+legacy.validationErrors.join(' / '));
    }catch(error){add('選択した旧プロジェクト実ファイル',false,error&&error.message)}
   }else{
-   skip('実旧プロジェクトファイルによる確認','未選択のためサンプル形式での検証のみ。実データの互換確認には .tveproj の選択が必要です。');
+   skip('実旧プロジェクトファイルによる確認','未選択のため実データ検査は未実施');
   }
  }catch(error){
   add('回帰テスト実行',false,error&&error.stack||error&&error.message||error);
  }finally{
   try{
-   if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=0}
-   await projectSaveQueue.catch(()=>null);
-   projectEditorActive=false;projectEditorDirty=false;state.project=null;
-   for(const projectId of testIds){
-    try{await ProjectDataEngine.cancel(projectId)}catch{}
-    try{await removeProjectRecord(projectId)}catch{}
-   }
-   if(testIds.length){
-    const db=await openDB();
-    if(db){
-     await new Promise(resolve=>{
-      try{
-       const tx=db.transaction(['projectDocumentsV2','projectMigrationBackups'],'readwrite');
-       for(const projectId of testIds){
-        tx.objectStore('projectDocumentsV2').delete(projectId);
-        tx.objectStore('projectMigrationBackups').delete(projectId);
-       }
-       tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve;
-      }catch{resolve()}
-     });
-    }
-   }
-   const cleanup=await Promise.all(testIds.map(async projectId=>!(await getProjectDocument(projectId))));
-   add('一時テストデータの後片付け',cleanup.every(Boolean),'temporary project documents removed: '+cleanup.filter(Boolean).length+'/'+cleanup.length);
+   if(api){
+    const cleanup=await api.cleanup(testIds);
+    add('一時テストデータの後片付け',cleanup.ok,
+     'removed='+cleanup.removed+' / remaining='+cleanup.remaining);
+   }else add('一時テストデータの後片付け',false,'regression API unavailable');
   }catch(error){add('一時テストデータの後片付け',false,error&&error.message)}
  }
  return rows;
@@ -210,6 +164,7 @@ window.__V0116_TEST_PROMISE__ = (async function(){
    try{
     const win=frame.contentWindow;
     if(win&&win.document&&win.document.getElementById('hubProjectsView')
+      &&win.__V0116Regression
       &&win.TextVideoEditerFrameEngine&&win.TextVideoEditerFrameEngine.selfTest
       &&win.TextVideoEditerProjectDataEngine&&win.TextVideoEditerProjectDataEngine.selfTest
       &&win.TextVideoEditerTimelineEngine&&win.TextVideoEditerTimelineEngine.selfTest){
