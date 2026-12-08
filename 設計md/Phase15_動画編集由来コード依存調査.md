@@ -408,3 +408,63 @@ Timeline change setの位置は開始45フレーム、Undo後45、編集後57、
 - 実ユーザーの旧プロジェクトファイル検査：未実施
 - FrameEngine／ProjectDataEngine／TimelineEngineおよびPreview／Playback公開API：維持
 - 次段階では実旧ファイルと素材Blobを含む読込・保存・復元を確認し、PC／モバイルおよびMusic Studioの回帰を進める。
+
+
+## V0.0.117 — 実素材Blob・旧形式・マルチビューポート回帰
+
+V0.0.116の空素材fixtureを拡張し、素材Blobを含むプロジェクトパッケージ往復、旧JSONスキーマ移行、旧バックアップ復元、Desktop／Tablet／Mobile相当のChromium条件を追加しました。
+
+### 実装と検証内容
+
+- PNG素材BlobをIndexedDBへ保存し、プロジェクトassetsと要素assetIdに接続。
+- 現行のTextVideoEditer.ProjectPackage／packageVersion 1形式でmanifestと素材entryをZIP化し、readStoreZip()とimportProjectPackage()で往復。
+- インポート後の新asset ID割当、Blobのbyte単位一致、サイズ、素材ライブラリtags／favorite、プロジェクト要素参照の再マッピングを検証。
+- ZIP内素材データの1 byteを破損させ、CRC不一致時に読み込みが拒否されることを検証。
+- schemaVersion欠落／assets欠落／FPS欠落のレガシー文書、schemaVersion 0.9.0・29.97fps文書をProjectDataEngine.migrate()でV2へ変換。
+- V2シャドウ・旧形式バックアップを作成し、変更した文書を旧バックアップから復元。
+- スナップショットUndo/RedoとTimeline change set Undo/Redo、IndexedDB保存・再読込・再オープンを再検証。
+- Desktop 1440×1000／DPR 1、Tablet 768×1024／DPR 2／touch、Mobile 390×844／DPR 3／isMobileの3 Chromium contextで同じ回帰を実行。
+
+### 検査で発見した不具合
+
+画像素材のインポートがバックグラウンドプレビュー生成をキューに入れた際、存在しないwaitForMediaPreviewTurn()を呼び出してキューが停止する問題を確認しました。既存の協調スケジューリング関数yieldToMain()へ置き換え、素材プレビュー生成をメインスレッドへ制御を返しながら進めるよう修正。テスト終了時は対象asset IDのプレビュー／fingerprint処理が実行中の場合、最大8秒まで完了を待ち、一時Blobとライブラリレコードを削除します。
+
+### GitHub Actions結果
+
+実行：[V0.0.117 Multi-Viewport Browser Regression](https://github.com/Show928/TextMusicEditer/actions/runs/48049443477)
+
+| プロファイル | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| Desktop Chromium | 21 | 0 | 1 |
+| Tablet Chromium | 21 | 0 | 1 |
+| Mobile Chromium | 21 | 0 | 1 |
+| **合計** | **63** | **0** | **3** |
+
+各プロファイルのSKIPは、ユーザー所有の旧.tveproj／JSONファイルが提供されていないことによる実ファイル検査のみ。合成PNG fixtureの保存・CRC・再割当・Blob一致・タグ／favorite・参照再マッピングは通過。各プロファイルでpage errorは0件、一時プロジェクト2件とasset Blob／library row 2件は削除され、残存0件です。
+
+### 未実施・制約
+
+- ユーザー所有の実旧.tveproj／JSONと、その素材Blobを用いたファイル固有の互換試験。
+- Safari／iOS／Androidの実機。今回のTablet／MobileはChromiumのviewport・touch emulation。
+- 音声／動画の実デコーダー、長時間メモリ、Music Studio、MIDI/WAV入出力。
+- ZIP64／圧縮ZIPや未知のpackageVersionの新規サポート。
+
+### V0.0.117 静的検証
+
+| 項目 | 結果 |
+|---|---:|
+| index.html文字数 | 1,923,120 |
+| index.html Blob SHA | `7b44aed86b4a82388082fce223090a6229ca385b` |
+| JavaScript script要素／構文解析 | 14 / 14 |
+| script/style外のHTML ID | 302 |
+| 重複ID | 0 |
+| script/style外div開閉 | 376 / 376 |
+| 回帰HTMLスクリプト構文 | 2 / 2 |
+| Playwright runner構文 | 成功 |
+
+### 最新状態
+
+- 最新版：V0.0.117
+- Desktop／Tablet／Mobile Chromium：63 PASS／0 FAIL／3 SKIP
+- FrameEngine／ProjectDataEngine／TimelineEngineおよびPreview／Playback公開API：維持
+- 次段階：実旧ファイルの互換、Safari／実機、Music Studio保存復旧、MIDI/WAV、長時間メモリ・デコーダー試験。
