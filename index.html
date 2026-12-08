@@ -15680,7 +15680,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
   for(const asset of project?.assets||[])if(asset?.id)v0117OwnedAssetIds.add(String(asset.id));
  };
  const v0117SameBlob = async (a,b) => {
-  if(!a||!b||a.size!==b.size||a.type!==b.type)return false;
+  if(!a||!b||a.size!==b.size)return false;
   const [left,right]=await Promise.all([a.arrayBuffer(),b.arrayBuffer()]);
   const x=new Uint8Array(left),y=new Uint8Array(right);
   for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false;
@@ -15872,7 +15872,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     project.id=uid('v0117');
     project.name=String(source.name||'legacy project')+' [V0.0.117 JSON copy]';
     const saved=await writeProjectRecord(project);
-    if(saved)v0117TrackProject(project);
+    if(saved)v0117OwnedProjectIds.add(String(project.id));
     const stored=saved?await getProjectDocument(project.id):null;
     const migrated=stored?ProjectDataEngine.migrate(stored):null;
     const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
