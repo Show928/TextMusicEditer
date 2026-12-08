@@ -15818,7 +15818,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
    entries.unshift({name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})});
    const archive=await createStoreZip(entries);
    const parsed=await readStoreZip(archive);
-   const zipValid=parsed.manifest.project.name===packageProject.name&&parsed.manifest.assets.length===assetManifest.length&&parsed.total===entries.reduce((sum,entry)=>sum+entry.blob.size,0);
+   const zipValid=parsed.manifest.project.name===packageProject.name&&parsed.manifest.assets.length===assetManifest.length&&parsed.total===assetManifest.reduce((sum,asset)=>sum+Number(asset.size||0),0);
 
    let crcRejected=false,corruptDetail='';
    if(assetManifest.length){
