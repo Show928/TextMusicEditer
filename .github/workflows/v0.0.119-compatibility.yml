@@ -9,6 +9,7 @@ on:
       - 'tests/v0.0.118-regression.mjs'
       - 'tests/v0.0.119-compatibility.html'
       - 'tests/v0.0.119-compatibility.mjs'
+      - 'tests/v0.0.119-serve.mjs'
       - '.github/workflows/v0.0.119-compatibility.yml'
   workflow_dispatch:
 
