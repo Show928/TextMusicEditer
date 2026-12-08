@@ -93,7 +93,7 @@
  };
 })();
 </script>
-<title>TextMusicEditer V0.0.114</title>
+<title>TextMusicEditer V0.0.115</title>
 <!-- V0.0.100: indexed project-asset links are diffed; unchanged links are not rewritten. -->
 <!-- V0.0.101: piano-roll undo/redo stores reversible single-note change records. -->
 <!-- V0.0.108: prioritize Yu Gothic UI on Windows and Noto Sans CJK JP on Android; MS Gothic is last fallback. -->
@@ -5180,7 +5180,7 @@ const ProjectDataEngine = (() => {
   async function flush(projectId){
     const key=String(projectId);if(timers.has(key)){clearTimeout(timers.get(key));timers.delete(key)}
     if(running.has(key))return running.get(key);
-    const task=(async()=>{while(pending.has(key)){const snapshot=pending.get(key);pending.delete(key);const result=await persistSnapshot(snapshot);if(!result.ok)lastFailures.set(key,result);else lastFailures.delete(key)}})();
+    const task=(async()=>{while(pending.has(key)){const snapshot=pending.get(key);pending.delete(key);let result;try{result=await persistSnapshot(snapshot)}catch(error){result={ok:false,reason:'persist-failed',error:String(error?.message||error)}}if(!result?.ok)lastFailures.set(key,result);else lastFailures.delete(key)}})();
     running.set(key,task);
     try{return await task}finally{if(running.get(key)===task)running.delete(key)}
   }
@@ -5486,7 +5486,7 @@ const TimelineEngine = (() => {
       setSourceRange(timing,a,b,original.durationFrames);
     }
     next.frameTiming=timing;
-    const elements=data.elements.map(e=>String(e.id)===String(id)?next:clone(e));
+    const elements=data.elements.map(e=>String(e.id)===String(id)?next:e);
     return finish(data,elements,edge==='start'?'クリップの先頭をトリミング':'クリップの末尾をトリミング');
   }
   function splitElement(document, id, splitFrame, newId) {
@@ -5563,8 +5563,8 @@ const TimelineEngine = (() => {
     const max=Math.max(1,Math.min(1000,Math.trunc(Number(limit)||100))),undoStack=[],redoStack=[];
     return Object.freeze({
       push(changeSet){if(!changeSet||changeSet.type!=='timeline-change-set')throw new TypeError('変更記録が不正です');undoStack.push(changeSet);if(undoStack.length>max)undoStack.shift();redoStack.length=0;return undoStack.length;},
-      undo(document){const c=undoStack.pop();if(!c)return {document,changeSet:null};const next=applyChangeSet(document,c,'before');redoStack.push(c);return {document:next,changeSet:c};},
-      redo(document){const c=redoStack.pop();if(!c)return {document,changeSet:null};const next=applyChangeSet(document,c,'after');undoStack.push(c);return {document:next,changeSet:c};},
+      undo(document){const c=undoStack[undoStack.length-1];if(!c)return {document,changeSet:null};const next=applyChangeSet(document,c,'before');undoStack.pop();redoStack.push(c);return {document:next,changeSet:c};},
+      redo(document){const c=redoStack[redoStack.length-1];if(!c)return {document,changeSet:null};const next=applyChangeSet(document,c,'after');redoStack.pop();undoStack.push(c);return {document:next,changeSet:c};},
       clear(){undoStack.length=0;redoStack.length=0;},
       get canUndo(){return undoStack.length>0;},get canRedo(){return redoStack.length>0;},get undoCount(){return undoStack.length;},get redoCount(){return redoStack.length;}
     });
@@ -5600,6 +5600,9 @@ const TimelineEngine = (() => {
     check('audio source time remains rational and not frame-rounded',()=>{const r=trimElement(base,'clip-c','start',221).document.elements.find(x=>x.id==='clip-c').frameTiming.sourceRange;return typeof r.inSeconds.numerator==='string'&&typeof r.inSeconds.denominator==='string'});
     check('untouched clips retain references for low-memory edits',()=>{const r=moveElements(base,'clip-a',1).document;return r.elements[1]===base.elements[1]&&r.assets===base.assets});
     check('changed clip creates a new immutable record',()=>{const r=moveElements(base,'clip-a',1).document;return r.elements[0]!==base.elements[0]&&base.elements[0].frameTiming.startFrame===0});
+     check('trim preserves untouched clip and asset references',()=>{const op=trimElement(base,'clip-a','end',80);return op.document.elements[1]===base.elements[1]&&op.document.elements[2]===base.elements[2]&&op.document.assets===base.assets&&op.changeSet.changes.length===1});
+     check('failed undo keeps history entry',()=>{const h=createHistory(),op=moveElements(base,'clip-a',1);h.push(op.changeSet);let failed=false;try{h.undo({})}catch{failed=true}return failed&&h.canUndo&&!h.canRedo});
+     check('failed redo keeps history entry',()=>{const h=createHistory(),op=moveElements(base,'clip-a',1);h.push(op.changeSet);h.undo(base);let failed=false;try{h.redo({})}catch{failed=true}return failed&&h.canRedo&&!h.canUndo});
     check('track move preserves frame timing and creates an undoable change set',()=>{const before=base.elements[0].frameTiming;const r=moveElementToTrack(base,'clip-a',{id:'tve-video-2',kind:'video',name:'映像 2',order:1});const moved=r.document.elements.find(e=>e.id==='clip-a');const restored=applyChangeSet(r.document,r.changeSet,'before').elements.find(e=>e.id==='clip-a');return moved.trackId==='tve-video-2'&&JSON.stringify(moved.frameTiming)===JSON.stringify(before)&&restored.trackId===base.elements[0].trackId&&r.changeSet.changes.length===1});
     check('track move rejects incompatible media lanes',()=>{try{moveElementToTrack(base,'clip-a',{id:'tve-audio-1',kind:'audio',name:'音声 1',order:0});return false}catch{return true}});
     return {passed:checks.filter(x=>x.ok).length,total:checks.length,checks};
