@@ -172,13 +172,15 @@ small{color:#aaa99f}
   const touch=Number(navigator.maxTouchPoints)||0,coarse=matchMedia('(pointer:coarse)').matches;
   const profileMap={Desktop:{width:1440,touch:false},Tablet:{width:768,touch:true},Mobile:{width:390,touch:true}};
   const expectation=profileMap[profileName];
-  const viewportOk=width>0&&height>0&&(!expectation||Math.abs(width-expectation.width)<=2);
+  const actualTouch=touch>0||coarse;
+  const viewportOk=width>0&&height>0&&(!expectation||
+   (Math.abs(width-expectation.width)<=2&&actualTouch===expectation.touch));
   add(rows,'ブラウザー／端末情報', 'pass',
    'profile='+profileName+' / platform='+platform+' / viewport='+width+'x'+height+' / DPR='+dpr+
    ' / touchPoints='+touch+' / coarsePointer='+coarse+' / UA='+ua);
   add(rows,'viewport・端末エミュレーション',viewportOk?'pass':'fail',
    'expectedWidth='+(expectation?.width||'not specified')+' / actual='+width+
-   ' / expectedTouch='+(expectation?expectation.touch:'not specified')+' / actualTouch='+(touch>0||coarse));
+   ' / expectedTouch='+(expectation?expectation.touch:'not specified')+' / actualTouch='+actualTouch);
   add(rows,'レスポンシブページ横はみ出し',
    document.documentElement.scrollWidth<=document.documentElement.clientWidth+2?'pass':'fail',
    'scrollWidth='+document.documentElement.scrollWidth+' / clientWidth='+document.documentElement.clientWidth);
