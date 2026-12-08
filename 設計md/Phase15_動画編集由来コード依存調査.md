@@ -182,3 +182,53 @@ V0.0.112では8モーダルの表示DOMと、それらを非表示にするCSS�
 - 最新版：V0.0.112
 - index.html Blob SHA：`5d8c255db687531375218be7a049b850d17c06f4`
 - 次は残存する旧JSON／素材ピッカー／タイムライン関数と公開Preview／Playback APIの依存を分類する。
+
+
+## V0.0.113 — 未接続JSON／素材ピッカーUIの除去
+
+V0.0.112後の index.html を再検索し、削除済みDOMしか参照しない処理を切り分けました。
+
+### 除去したもの
+
+- 旧JSONモーダル用の makeStagePayload、EXPORT_LEVEL_INFO、openExportSelector、旧 exportJson(level)、normalizeProjectImport、mergeProjectData、importJsonFile、旧コピー処理を削除。
+- 旧素材ピッカーの状態変数と、updateCutAssetPickerSelectionUi、renderCutAssetPicker、openCutAssetPicker、attachSelectedCutAssets 等のUI関数群を削除。
+- 旧一括タイムライン配置／トラックレーン向けの専用 style id=batchTimelinePlacementStyles を削除。
+- 共通用途の downloadBlob() は、プロジェクト／ライブラリ書き出しから参照されるため保持。
+- createProjectAssetReference() はハブ側のプロジェクト素材追加処理から使われるため保持。
+
+### 維持したもの・境界
+
+- タイトル画面の previewHubAsset()／closeHubPreview() と #hubAssetPreview。Blob URLと通常のHTMLVideoElement／HTMLAudioElement／画像要素を使う独立経路であり、旧VideoDemuxEngineとは別。
+- 現行の importMusicStudioProjectFile() と MusicStudioDAW.applySnapshot() による .musicstudio.json 読み込み。
+- .tveproj の importProjectPackage()、プロジェクト管理、共通素材ライブラリ、Blob・メタデータ・サムネイル、Music Studioの保存／復旧。
+- 旧一括タイムライン配置のJavaScript関数群は今回の変更では削除していません。DOMがないため利用経路がない候補として、次段階でイベント登録・残存呼び出しを個別確認します。
+
+### 旧エンジンの保留理由
+
+TextVideoEditerPreviewIntegration は旧 #previewCanvas を対象とする renderCurrent() を公開し、画面離脱・プロジェクト切替・pagehideから dispose() が呼ばれます。TextVideoEditerPlaybackIntegration も getSnapshot／seekFrame／play／pause を公開しています。これらの外部利用者や旧プロジェクトの互換性は未検証です。
+
+したがって FrameEngine、ProjectDataEngine、TimelineEngine、MediaEngine、PreviewRenderer、VideoDemuxEngine、PlaybackEngine、旧AudioEngineの定義と公開APIは保持します。Music Studio DAWの再生・音声処理とは別系統として扱い、外部APIの廃止判断と実機回帰を終えてから分離します。
+
+### V0.0.113 静的検証
+
+| 項目 | 結果 |
+|---|---:|
+| index.html（取得内容の文字数） | 1,922,658 |
+| V0.0.112からの削減 | 19,935文字（約1.03%） |
+| JavaScript script要素 | 14 |
+| JavaScript構文解析 | 14 / 14 成功 |
+| script/style外のID | 302 |
+| 重複ID | 0 |
+| div開閉 | 376 / 376、整合 |
+| 旧JSONモーダル用関数群 | 除去 |
+| 旧素材ピッカー関数群 | 除去 |
+| 旧一括配置専用CSS | 除去 |
+| ハブ動画プレビュー／Music Studio JSON読み込み | 維持 |
+
+構文解析は各script本文をV8のFunctionパーサーへ渡す静的検査です。実ブラウザー上の起動・操作試験ではありません。PC／モバイルE2E、MIDI/WAV、旧プロジェクト読込、Blob／デコーダーの長時間解放試験は未実施です。
+
+## 最新状態
+
+- 最新版：V0.0.113
+- index.html Blob SHA：32def4e0e94469e347889280f9dada9b40ae5070
+- 次は旧一括配置・ドラッグ＆ドロップなどのタイムライン関数の参照を整理し、Preview／Playback公開APIの互換契約とdispose経路を確認する。
