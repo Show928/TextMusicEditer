@@ -295,6 +295,7 @@ code{color:#e4c98c}
    const suiteDoc=suiteFrame.contentDocument;
    const legacyRun=suiteDoc.getElementById('run');
    if(!legacyRun||legacyRun.disabled)throw new Error('V0.0.117ランナーが準備できていません');
+   suiteFrame.contentWindow.__V0117_EXPECTED_WIDTH__=window.innerWidth;
    legacyRun.click();
    const completed=await until(()=>{
     const value=suiteDoc.getElementById('status')?.textContent||'';
