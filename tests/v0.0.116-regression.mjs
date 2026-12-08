@@ -138,6 +138,7 @@ try {
     '.tveprojインポートと保存',
     '編集画面で旧プロジェクトを開く',
     '編集操作をUndo／Redo',
+    'タイムラインchange setのUndo／Redo',
     'Undo／Redo後の保存・再読込',
     '保存後のプロジェクト再オープン',
     '一時テストデータの後片付け'
@@ -145,10 +146,11 @@ try {
   const passedNames = new Set(pass.map(row => row.name));
   const missing = requiredPasses.filter(name => !passedNames.has(name));
 
-  if (fail.length || missing.length) {
+  if (fail.length || missing.length || runtimeErrors.length) {
     console.error('Browser regression failed.', {
       failures: fail.map(row => row.name),
-      missingRequiredPasses: missing
+      missingRequiredPasses: missing,
+      pageErrors: runtimeErrors
     });
     process.exitCode = 1;
   } else {
