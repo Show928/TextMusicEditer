@@ -116,7 +116,7 @@ window.__V0116_TEST_PROMISE__ = (async function(){
    const reopened=await api.reopenProject(project.id);
    add('保存後のプロジェクト再オープン',reopened.ok&&reopened.name===snapshotHistory.changed,
     'reopened='+reopened.ok+' / name='+reopened.name);
-  }catch(error){add('編集画面でのUndo／Redo回帰',false,error&&error.message)}
+  }catch(error){add('編集画面でのUndo／Redo回帰',false,error&&error.stack||error&&error.message)}
 
   const userFile=window.parent.__V0116_SELECTED_FILE__||null;
   if(userFile){
