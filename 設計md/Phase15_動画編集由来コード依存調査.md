@@ -232,3 +232,56 @@ TextVideoEditerPreviewIntegration は旧 #previewCanvas を対象とする rende
 - 最新版：V0.0.113
 - index.html Blob SHA：32def4e0e94469e347889280f9dada9b40ae5070
 - 次は旧一括配置・ドラッグ＆ドロップなどのタイムライン関数の参照を整理し、Preview／Playback公開APIの互換契約とdispose経路を確認する。
+
+
+## V0.0.114 — 旧タイムライン未接続処理とメディア資源寿命の整理
+
+V0.0.113で未接続候補として残した旧一括配置・ライブラリからのタイムラインD&Dを、HTML DOM・イベント登録・関数参照で再確認しました。旧 `#timelineScroll`、`#timelineInner`、`#timelineTracks`、`#mediaLibraryList`、`#cutSharedLibraryList`、`#previewCanvas`、`#effectCanvas`、`#batchTimelinePlacementModal` はDOMに存在せず、バッチ選択・D&Dのイベント登録もありませんでした。
+
+### 除去した処理
+
+- バッチ配置の選択状態、一覧へのチェックボックス注入、ツールバー更新、順序変更、モーダル描画、再生時間解決、一括配置処理。
+- ライブラリ素材から旧タイムラインへのD&D用MIME、ドラッグ状態、ドロップ位置計算、ドロップインジケーター、イベントハンドラー。
+- 未参照の `insertSourceRange()`、`rippleDeleteSelected()`、`removeTimelineGaps()`。
+- 汎用トラックID生成は旧バッチ名の `batchTimelineTrackSpec()` から `timelineLaneTrackSpec()` に改名して維持。`defaultTimelineLaneSpec()` と `timelineLaneSpecForElement()` から参照され、旧プロジェクトのトラックID規約に関わるため削除しない。
+
+### 旧エンジン・API依存の結論
+
+- FrameEngine／ProjectDataEngine／TimelineEngineは、フレーム文書の移行・検証・秒／フレーム変換・確定編集の処理から参照される。今回削除したUIラッパーだけを理由にエンジン本体は削除しない。
+- MediaEngine／PreviewRenderer／VideoDemuxEngineは `TextVideoEditerPreviewIntegration` の描画・メディア管理経路を構成する。VideoDemuxはハブの `previewHubAsset()` ではなく、旧Canvasプレビュー用。
+- PlaybackEngine／旧AudioEngineは `TextVideoEditerPlaybackIntegration` と旧フレーム時計・音声コントローラーに接続する。Music Studioの `MusicStudioDAW` の再生・AudioContext系とは別系統。
+- リポジトリ内にPreview／Playbackの外部利用者は見つからなかったが、window公開APIであり、GitHubリポジトリ外の利用者は調査できないためAPI削除は行わない。
+
+### 公開API互換契約
+
+- `TextVideoEditerPreviewIntegration` は `apiVersion: 1` と `compatibility: 'legacy-editor-preview'` を追加。既存の `getStatus()`、`renderCurrent()`、`dispose()` は維持。
+- `TextVideoEditerPlaybackIntegration` は `apiVersion: 1` と `compatibility: 'legacy-editor-playback'` を追加。既存の `getSnapshot()`、`seekFrame()`、`play()`、`pause()` は維持し、互換API利用者が明示的に資源解放できる `dispose()` を追加。
+- Preview破棄は進行中renderをstale扱いでresolveし、Renderer、MediaManager、VideoDemuxManagerを破棄して管理参照とフレーム文書キャッシュをリセットする。
+- Playback破棄は再生停止、AudioPlaybackControllerの `dispose()`、コントローラー参照のnull化、Playback clock／monitorのリセットを行う。null化するため次回の再生時に新しいAudioPlaybackControllerを生成できる。
+- 統合破棄関数 `stage7DisposeProjectMediaResources()` を、pagehide、Music Studio画面からの離脱、プロジェクト切替の3経路で使用する。Preview API単独の `dispose()` とPlayback API単独の `dispose()` も利用可能。
+- ハブの動画プレビューは独立HTMLVideoElement経路のまま維持。共有Blob・素材ライブラリ・サムネイルは変更しない。
+
+### V0.0.114 静的検証
+
+| 項目 | 結果 |
+|---|---:|
+| index.html（取得内容の文字数） | 1,902,081 |
+| V0.0.113からの削減 | 20,577文字（約1.07%） |
+| JavaScript script要素 | 14 |
+| JavaScript構文解析 | 14 / 14 成功 |
+| script/style外のID | 302 |
+| 重複ID | 0 |
+| div開閉 | 376 / 376、整合 |
+| 旧バッチ配置／D&D／IN/OUT／リップルラッパー | 削除確認 |
+| 汎用トラックID生成 | 維持（timelineLaneTrackSpec） |
+| Preview／Playback API | apiVersion 1として維持 |
+| pagehide／view-exit／project-switch | 共通dispose経路を確認 |
+| 共有ライブラリ・ハブ動画プレビュー・Music Studio | 維持 |
+
+構文解析とDOMカウントは静的検査であり、ブラウザーでの実動作試験ではありません。PC／モバイルE2E、MIDI/WAV、旧プロジェクト再読込、実デコーダー／AudioContextの長時間解放試験は未実施です。
+
+## 最新状態
+
+- 最新版：V0.0.114
+- index.html Blob SHA：`7c8627390742cc0b2cfe93707d448befbd480f55`
+- 次は、旧ProjectDataのロード／保存／Undo/Redo互換を維持したまま、エンジン間の参照境界をさらに検証する。外部API利用を確認できない限り、公開Preview／Playback APIは削除しない。
