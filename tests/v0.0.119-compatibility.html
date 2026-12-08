@@ -221,29 +221,36 @@ small{color:#aaa99f}
 
  async function filePreflight(file){
   const rows=[];
-  const bytes=new Uint8Array(await file.arrayBuffer());
   const ext=file.name.toLowerCase().split('.').pop();
+  const maxOneShotBytes=64*1024*1024;
   if(ext==='json'){
-   let project;
-   try{project=JSON.parse(new TextDecoder().decode(bytes));}
-   catch(error){return [{name:'実旧JSONの事前構造確認',state:'fail',detail:error?.message||String(error)}];}
-   const valid=!!project&&typeof project==='object'&&!Array.isArray(project)&&
-    !!project.id&&!!project.projectSettings&&Array.isArray(project.elements);
-   add(rows,'実旧JSONの事前構造確認',valid?'pass':'fail',
-    'schemaVersion='+(project?.schemaVersion||'(missing)')+' / elements='+(project?.elements?.length??'invalid')+
-    ' / assets='+(project?.assets?.length??0)+' / originalBytes='+bytes.length);
+   if(file.size>maxOneShotBytes){
+    add(rows,'実旧JSONの事前構造確認','skip',
+     'ファイルが64MiBを超えるため事前JSON全体解析を省略。既存インポート検査は継続します。 / bytes='+file.size);
+   }else{
+    let project;
+    try{project=JSON.parse(await file.text());}
+    catch(error){return [{name:'実旧JSONの事前構造確認',state:'fail',detail:error?.message||String(error)}];}
+    const valid=!!project&&typeof project==='object'&&!Array.isArray(project)&&
+     !!project.id&&!!project.projectSettings&&Array.isArray(project.elements);
+    add(rows,'実旧JSONの事前構造確認',valid?'pass':'fail',
+     'schemaVersion='+(project?.schemaVersion||'(missing)')+' / elements='+(project?.elements?.length??'invalid')+
+     ' / assets='+(project?.assets?.length??0)+' / originalBytes='+file.size);
+   }
   }else{
-   const signature=bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b;
+   const prefix=new Uint8Array(await file.slice(0,4).arrayBuffer());
+   const signature=prefix.length>=4&&prefix[0]===0x50&&prefix[1]===0x4b;
    add(rows,'実旧.tveprojのZIPシグネチャ',signature?'pass':'fail',
-    'PK signature='+signature+' / bytes='+bytes.length+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
+    'PK signature='+signature+' / bytes='+file.size+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
   }
-  if(crypto?.subtle?.digest){
+  if(crypto?.subtle?.digest&&file.size<=maxOneShotBytes){
+   const bytes=await file.arrayBuffer();
    const digest=await crypto.subtle.digest('SHA-256',bytes);
    add(rows,'実旧ファイルのSHA-256記録','pass',bytesToHex(new Uint8Array(digest)));
-  }else add(rows,'実旧ファイルのSHA-256記録','skip','crypto.subtle非対応。内容は送信していません。');
+  }else add(rows,'実旧ファイルのSHA-256記録','skip',
+   file.size>maxOneShotBytes?'64MiB超のため一括メモリ読込を回避しました。':'crypto.subtle非対応。ファイル内容は送信していません。');
   return rows;
  }
-
  async function transferFileToLegacySuite(file){
   if(!file)return {ok:true,detail:'実旧ファイル未選択'};
   const v118=suite.contentWindow,legacyFrame=v118.document.getElementById('suite');
