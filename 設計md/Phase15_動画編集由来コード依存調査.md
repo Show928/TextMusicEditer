@@ -117,3 +117,28 @@ V0.0.110で、旧TextVideoEditer編集画面のDOM・専用CSS・イベント登
 - 最新index.html：V0.0.110、1,959,627 bytes。
 - 最新Blob SHA：`407e6d2bc22ad16ba53a6bbf3e05029f6911165e`。
 - 次は残存するグローバルモーダルDOMと旧公開APIの依存調査を行う。
+
+## V0.0.111 — 旧タイムライン状態保存タイマーの除去
+
+V0.0.110後もmain scriptに、10秒ごとに `captureProjectEditorState()` と `scheduleProjectSave()` を呼ぶ旧チェックポイントタイマーが残っていました。
+
+Music Studioのプロジェクト読み込み経路は `projectEditorActive=true` を設定します。そのため、旧画面DOMが存在しなくてもタイマーはDAW画面で動作し得ます。タイマーは旧 `#timelineScroll` の座標と旧編集状態を読み、共通プロジェクト文書を自動保存する構造でした。これはMusicStudioDAWの独自スナップショット保存とは別処理です。
+
+V0.0.111では、この定期タイマーと `lastEditorStateCheckpoint` を削除しました。MusicStudioDAWの `queueSave()` / `persist()`、既存プロジェクト保存API、ページ終了時の復旧処理は維持しています。
+
+### 静的検証
+
+- index.html：1,959,319 bytes、24,365行
+- JavaScript構文解析：14 / 14 scriptブロック成功
+- style要素：84
+- script/style外のID：380件、重複0件
+- div構造：開閉整合
+- 旧DOM、`attachEvents`、`lastEditorStateCheckpoint`：すべて0件
+- Music Studio DAW、DAW独自保存、ハブ、共有ライブラリ：保持を確認
+- 実ブラウザー操作と長時間試験は未実施
+
+## 最新状態
+
+- 最新版：V0.0.111
+- index.html Blob SHA：`2cc3dc4f99b605eb76b5cdca2f8f6cb6b5c52129`
+- 次は残存する旧グローバルモーダル、JSON編集、素材選択、一括タイムライン操作、公開Preview／Playback APIを個別に分類する。
