@@ -198,6 +198,11 @@ code{color:#e4c98c}
    }finally{db.close()}
   });
 
+  if(recoveryProject){
+   try{await api.cleanup([recoveryProject.id]);recoveryProject=null}catch{}
+  }
+
+
   let musicRestore=null;
   async function musicStudioTests(){
    let originalValue=null,key='',initialName='';
@@ -281,9 +286,6 @@ code{color:#e4c98c}
   });
 
   if(musicRestore)try{await musicRestore()}catch{}
-  if(recoveryProject){
-   try{await app.__V0117Regression.cleanup([recoveryProject.id])}catch{}
-  }
   return rows;
  }
 
