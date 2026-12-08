@@ -167,7 +167,6 @@ code{color:#e4c98c}
    const failure=engine.getLastFailure(recoveryProject.id);
    const failedAsExpected=failure?.reason==='migration-failed';
    const valid=JSON.parse(JSON.stringify(recoveryProject));
-   valid.name+=' [recovered]';
    engine.queuePersist(valid,true);
    await engine.flush(recoveryProject.id);
    const cleared=engine.getLastFailure(recoveryProject.id)===null;
