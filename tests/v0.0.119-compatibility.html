@@ -132,8 +132,14 @@ small{color:#aaa99f}
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('write failed'));tx.onabort=()=>reject(tx.error||new Error('write aborted'));
    });
    const value=await new Promise((resolve,reject)=>{
-    const req=db.transaction('probe','readonly').objectStore('probe').get(key);
-    req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error||new Error('read failed'));
+    const tx=db.transaction('probe','readonly');
+    let result=null;
+    const req=tx.objectStore('probe').get(key);
+    req.onsuccess=()=>{result=req.result||null;};
+    req.onerror=()=>reject(req.error||new Error('read failed'));
+    tx.oncomplete=()=>resolve(result);
+    tx.onerror=()=>reject(tx.error||new Error('read transaction failed'));
+    tx.onabort=()=>reject(tx.error||new Error('read transaction aborted'));
    });
    const ok=value?.value===payload.value;
    db.close();db=null;
