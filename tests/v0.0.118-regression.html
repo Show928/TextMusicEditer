@@ -237,8 +237,15 @@ code{color:#e4c98c}
    const reopened=app.MusicStudioDAW.saveSnapshot();
    const reopenedTrack=reopened.tracks.find(item=>item.name===midiName);
    const restored=reopenedTrack?.clips?.reduce((sum,clip)=>sum+clip.notes.length,0)||0;
+   const reopenedTitle=app.document.getElementById('musicShellProjectName')?.textContent?.trim()||'';
+   const reopenedKey='musicStudioDAW.functional.v4:'+reopenedTitle;
+   const activeStored=JSON.parse(app.localStorage.getItem(reopenedKey)||'null');
+   const activeTrack=activeStored?.tracks?.find(item=>item.name===midiName);
+   const loadStatus=app.document.getElementById('dawStatus')?.textContent||'';
    return {ok:reopened.tempo===snapshot.tempo&&restored===1,
-    detail:'midiImported='+importedNotes+' / stored='+!!storedTrack+' / reopened='+restored+' / tempo='+reopened.tempo};
+    detail:'midiImported='+importedNotes+' / stored='+!!storedTrack+' / reopened='+restored+
+    ' / title='+reopenedTitle+' / sameKey='+(reopenedKey===key)+' / activeStored='+!!activeTrack+
+    ' / loadStatus='+loadStatus+' / tempo='+reopened.tempo};
   }
   await test('Music Studio MIDI読込・ローカル保存・再オープン',musicStudioTests);
 
