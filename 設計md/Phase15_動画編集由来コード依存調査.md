@@ -342,3 +342,48 @@ V0.0.114のメディア資源寿命整理に続き、FrameEngine／ProjectDataEn
 - 最新版：V0.0.115
 - index.html Blob SHA：d7b910c410f56b1aa511fc7f45345541a004938
 - 次段階では実ブラウザーで旧プロジェクトの読み書きとUndo/Redoを回帰し、結果が確認できるまでFrame／ProjectData／Timelineの公開APIと互換エンジンを維持します。
+
+
+## V0.0.116 — 旧プロジェクトのブラウザー回帰試験基盤
+
+V0.0.115で単体検証に留まっていた旧プロジェクトの読み書き・Undo/Redoを、ブラウザー上で再現するための回帰ランナーを追加しました。中核エンジンやアプリの保存経路は変更せず、実行用ページだけを追加しています。
+
+### 追加ファイル
+
+- `tests/v0.0.116-regression.html`
+  - 同一オリジンの `index.html` をiframeで起動し、アプリの実グローバルAPIとIndexedDBを通して確認する。
+  - FrameEngine／ProjectDataEngine／TimelineEngineのselfTestを再実行する。
+  - IndexedDBの主要ストア、旧形式プロジェクトの保存・読込、V2フレーム移行、V2シャドウと旧形式バックアップを確認する。
+  - `.tveproj`パッケージのZIP生成・再読込・インポート・保存を確認する。
+  - 編集画面を開き、変更・Undo・Redo・保存・再読込・再オープンまで確認する。
+  - 一時テスト用プロジェクトとV2／バックアップレコードを最後に削除する。
+
+### 実ファイルの検査方式
+
+ページ上でユーザー所有の旧 `.tveproj` を任意選択できます。選択したファイルは読み込み専用で解析し、manifestと素材CRCを検証したうえで、プロジェクトIDを変更した一時コピーをIndexedDBに保存し、ProjectDataEngineの移行・検証を行います。元ファイルへの書き戻しは行いません。ファイル未選択の場合は実ファイル検査をSKIPとして表示します。
+
+### V0.0.116 静的検証
+
+| 項目 | 結果 |
+|---|---:|
+| index.html Blob SHA | `d7b910c410f56b1aa511fc7f45345541a004938` |
+| index.html文字数 | 1,902,962 |
+| JavaScript script要素／構文解析 | 14 / 14 |
+| script/style外のHTML ID | 302 |
+| 重複ID | 0 |
+| script/style外のdiv開閉 | 376 / 376 |
+| 回帰ランナーのスクリプト構文解析 | 2 / 2 |
+
+アプリの `index.html` は変更していません。既存のフレーム互換レイヤー、Preview／Playback公開API、Music Studio、共有素材ライブラリも変更していません。
+
+### 実行状態と未実施事項
+
+この記録を作成した時点では、ブラウザー回帰ランナー自体の実行結果は未取得です。上記は静的検査とテスト実行コードの追加を示すもので、IndexedDB実保存やブラウザー上のUndo/Redoが成功したという結果ではありません。
+
+実行手順：
+
+1. リポジトリのルートで `python -m http.server 8000` を起動する。
+2. `http://localhost:8000/tests/v0.0.116-regression.html` を同じブラウザーで開く。
+3. 「回帰テストを実行」を押す。実データ確認には旧 `.tveproj` を任意選択する。
+
+未実施：Chromiumでのランナー実行、ユーザー所有の実旧プロジェクトによる検査、Safari／モバイル実機、PC／タブレットUI回帰、MIDI/WAV、長時間メモリ・デコーダー解放。結果確認が終わるまでFrameEngine／ProjectDataEngine／TimelineEngineと公開APIは維持します。
