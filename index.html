@@ -15749,6 +15749,28 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116'
    const document=id?await getProjectDocument(id):null;
    return {zipValid,imported:!!imported,id,documentValid:!!document&&document.name===packageProject.name+'（読み込み）',archiveBytes:archive.size};
   },
+  async testLegacyProjectFile(file){
+   if(!(file instanceof Blob))throw new TypeError('旧プロジェクトファイルが必要です');
+   const unpacked=await readStoreZip(file);
+   const source=unpacked.manifest.project;
+   if(!source||!Array.isArray(source.elements)||!Array.isArray(source.assets)||!source.projectSettings)throw new Error('旧プロジェクトのmanifestが不正です');
+   const project=clone(source);
+   project.id=uid('v0116');
+   project.name=String(source.name||'legacy project')+' [V0.0.116 temporary copy]';
+   const saved=await writeProjectRecord(project);
+   if(saved)v0116OwnedProjectIds.add(String(project.id));
+   const stored=saved?await getProjectDocument(project.id):null;
+   let migrationValid=false,validationErrors=[];
+   if(stored){
+    const migrated=ProjectDataEngine.migrate(stored);
+    const validation=ProjectDataEngine.validate(migrated);
+    migrationValid=!!validation.valid;
+    validationErrors=validation.errors||[];
+   }
+   return {fileName:file.name||'',archiveBytes:file.size,assetCount:unpacked.manifest.assets.length,
+    elementCount:source.elements.length,saved:!!saved,readBack:!!stored,migrationValid,
+    validationErrors,projectId:saved?String(project.id):''};
+  },
   async openProject(id){
    v0116RequireOwned(id);
    const project=await getProjectDocument(id);
