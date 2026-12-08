@@ -285,3 +285,60 @@ V0.0.113で未接続候補として残した旧一括配置・ライブラリか
 - 最新版：V0.0.114
 - index.html Blob SHA：`7c8627390742cc0b2cfe93707d448befbd480f55`
 - 次は、旧ProjectDataのロード／保存／Undo/Redo互換を維持したまま、エンジン間の参照境界をさらに検証する。外部API利用を確認できない限り、公開Preview／Playback APIは削除しない。
+
+
+## V0.0.115 — 旧プロジェクトデータ／タイムライン履歴の互換確認
+
+V0.0.114のメディア資源寿命整理に続き、FrameEngine／ProjectDataEngine／TimelineEngineの実行時参照と履歴適用経路を再調査しました。3エンジンはいずれも未接続コードではなく、現行ソースから呼び出されています。
+
+### 依存調査の結論
+
+- **FrameEngine**：ProjectDataの旧秒単位データ移行、フレーム境界確定、Preview用フレーム文書、旧AudioEngineのフレーム／サンプル変換から参照されています。互換層として維持します。
+- **ProjectDataEngine**：stage7CreateFrameDocument()の旧形式→V2シャドウ変換、プロジェクト保存後のV2シャドウ保存、プロジェクト削除時の保留保存キャンセルから参照されています。V2データは旧形式のライブ編集文書を置き換えず、別ストアで保持します。
+- **TimelineEngine**：クリップ移動・トリミング・分割、複数クリップ移動、トラック移動、Undo/Redoのchange set適用から参照されています。公開グローバルAPIもあるため、定義ブロックは維持します。
+- rippleDeleteRange()は現行UIの呼び出し箇所を確認できませんでしたが、TimelineEngineの公開APIとselfTestから参照されるため今回削除していません。
+- MusicStudioDAWのMIDIノート履歴・プロジェクト保存・WAV/MIDI入出力は独立したDAW側処理です。今回の旧フレーム互換エンジン変更対象には含めていません。
+
+### V0.0.115で実装した修正
+
+1. **トリミング時の構造共有を維持**
+   - trimElement()が変更対象以外の全要素をJSON cloneしていた処理を改め、未変更要素は元の参照を維持します。
+   - assets配列や未変更要素の大きなmetadata／thumbnailを複製せず、change setにも実際に変更したクリップだけを記録します。
+2. **Undo／Redoの失敗時に履歴を保持**
+   - change set適用が成功する前に履歴スタックから項目をpopしない順序に変更しました。
+   - 不正な文書や適用エラーが発生しても、Undo／Redoの対象履歴を失わないようにしています。
+3. **V2シャドウ保存エラーを捕捉**
+   - ProjectDataEngine.flush()の保存処理を例外捕捉し、例外をpersist-failedとしてlastFailuresへ記録します。
+   - IndexedDB初期化等で保存Promiseがrejectした場合に、タイマー経由の未処理rejectionにならないようにします。保存失敗そのものを成功扱いにはしません。
+
+### V0.0.115 静的・エンジン検証
+
+| 項目 | 結果 |
+|---|---:|
+| index.html取得内容 | 1,902,962文字 |
+| V0.0.114からの差分 | +881文字（回帰テスト追加を含む） |
+| FrameEngine selfTest | 13 / 13 成功 |
+| ProjectDataEngine selfTest | 18 / 18 成功 |
+| TimelineEngine selfTest | 29 / 29 成功 |
+| 3エンジン合計 | 60 / 60 成功 |
+| JavaScript script要素／構文解析 | 14 / 14 成功 |
+| style要素 | 83 |
+| script/style外のHTML ID | 302 |
+| 重複ID | 0 |
+| div開閉数 | 376 / 376、一致 |
+
+エンジンselfTestは、GitHub上の実ソースから各エンジン定義を分離し、V8環境で個別実行した結果です。全script構文解析・HTML ID／div数も静的検査です。IndexedDBを使った実プロジェクトの移行・バックアップ・復元や、ブラウザー上の実操作を実施した結果ではありません。
+
+### 未実施の回帰試験
+
+- V0.0.108以前を含む実プロジェクトJSON／.tveprojの読み込み、保存、再読込
+- IndexedDBのV2シャドウ保存／旧バックアップ復元、保存失敗・キャンセル・削除競合
+- 旧タイムラインのドラッグ、分割、トリム、複数選択、Undo/Redoのブラウザー実操作
+- Music Studioの起動、MIDI編集履歴、音声読込・再生、WAV/MIDI入出力、.musicstudio.json保存・復旧
+- PC／タブレット／モバイルE2E、長時間のメモリ・メディア資源試験
+
+### 最新状態
+
+- 最新版：V0.0.115
+- index.html Blob SHA：d7b910c410f56b1aa511fc7f45345541a004938
+- 次段階では実ブラウザーで旧プロジェクトの読み書きとUndo/Redoを回帰し、結果が確認できるまでFrame／ProjectData／Timelineの公開APIと互換エンジンを維持します。
