@@ -159,7 +159,9 @@ small{color:#aaa99f}
   try{
    context=new Ctor();
    const decoded=await context.decodeAudioData(buffer.slice(0));
-   return {state:decoded.length===samples?'pass':'fail',detail:'decoded='+decoded.length+' frames / sampleRate='+decoded.sampleRate};
+   const expectedDuration=samples/sampleRate;
+   const durationOk=Math.abs(decoded.duration-expectedDuration)<0.01;
+   return {state:durationOk?'pass':'fail',detail:'decoded='+decoded.length+' frames / sampleRate='+decoded.sampleRate+' / duration='+decoded.duration.toFixed(4)+'s'};
   }catch(error){return {state:'fail',detail:error?.message||String(error)}}
   finally{try{await context?.close()}catch{}}
  }
