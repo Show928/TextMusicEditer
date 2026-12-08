@@ -93,13 +93,14 @@
  };
 })();
 </script>
-<title>TextMusicEditer V0.0.113</title>
+<title>TextMusicEditer V0.0.114</title>
 <!-- V0.0.100: indexed project-asset links are diffed; unchanged links are not rewritten. -->
 <!-- V0.0.101: piano-roll undo/redo stores reversible single-note change records. -->
 <!-- V0.0.108: prioritize Yu Gothic UI on Windows and Noto Sans CJK JP on Android; MS Gothic is last fallback. -->
 <!-- V0.0.111: remove the orphaned legacy editor-state checkpoint timer. -->
 <!-- V0.0.112: remove orphaned legacy editor modal markup after detaching its event binder. -->
 <!-- V0.0.113: remove detached legacy JSON modal handlers, asset-picker UI, and legacy timeline stylesheet. -->
+<!-- V0.0.114: remove orphaned legacy batch timeline/drag handlers and centralize media teardown. -->
 <!-- V0.0.110: remove dormant legacy editor DOM and dedicated presentation layers. -->
 <style>
 
@@ -12039,10 +12040,39 @@ function stage7DrawPreviewCanvas(canvas,elements=activeSceneElements(),frameOver
  });
 }
 window.TextVideoEditerPreviewIntegration=Object.freeze({
+ apiVersion:1,
+ compatibility:'legacy-editor-preview',
  getStatus:()=>({rendererCount:stage7PreviewRenderers.size,mediaManagerReady:!!stage7PreviewMediaManager,mediaSignature:stage7PreviewMediaSignature,videoDemuxLibraryState:stage7VideoDemuxManager?.stats?.().libraryState||'not-loaded',videoDemux:stage7VideoDemuxManager?.stats?.()||null,videoDecodePriority:stage7VideoDemuxManager?.stats?.().queue?.priority||null,videoDemuxAssetRegistry:{...stage7VideoDemuxRegistryStats,currentVideoAssets:stage7VideoDemuxAssetSignatures.size},previewCompositor:window.TextVideoEditerPreviewRenderer?.getDiagnostics?.()||null,videoUsesLegacyPath:!stage7VideoDemuxManager||stage7VideoDemuxManager.stats().failed>0}),
  renderCurrent:()=>stage7DrawPreviewCanvas($('#previewCanvas'),activeSceneElements()),
- dispose:()=>{for(const entry of stage7PreviewRenderers.values()){entry.serial++;if(entry.pendingRequest){entry.pendingRequest.resolve({committed:false,stale:true,disposed:true});entry.pendingRequest=null}try{entry.renderer.dispose()}catch{}}stage7PreviewRenderers.clear();try{stage7PreviewMediaManager?.dispose()}catch{}try{stage7VideoDemuxManager?.dispose()}catch{}stage7PreviewMediaManager=null;stage7PreviewMediaSignature='';stage7PreviewMediaAssetsRef=null;stage7VideoDemuxManager=null;stage7VideoDemuxAssetsRef=null;stage7VideoDemuxAssetSignatures=new Map();stage7PreviewFrameDocumentCache={project:null,revision:-1,data:null}}
+ dispose:stage7DisposePreviewResources
 });
+
+function stage7DisposePreviewResources(){
+ for(const entry of stage7PreviewRenderers.values()){
+  entry.serial++;
+  if(entry.pendingRequest){entry.pendingRequest.resolve({committed:false,stale:true,disposed:true});entry.pendingRequest=null}
+  try{entry.renderer.dispose()}catch{}
+ }
+ stage7PreviewRenderers.clear();
+ try{stage7PreviewMediaManager?.dispose()}catch{}
+ try{stage7VideoDemuxManager?.dispose()}catch{}
+ stage7PreviewMediaManager=null;stage7PreviewMediaSignature='';stage7PreviewMediaAssetsRef=null;
+ stage7VideoDemuxManager=null;stage7VideoDemuxAssetsRef=null;stage7VideoDemuxAssetSignatures=new Map();
+ stage7PreviewFrameDocumentCache={project:null,revision:-1,data:null};
+}
+function stage7DisposePlaybackResources(reason='manual'){
+ try{if(state.playing)stopPlayback()}catch(error){try{OperationDiagnostics?.error?.('playback-resource-stop',error,{reason})}catch{}}
+ const controller=stage7AudioPlaybackController;stage7AudioPlaybackController=null;
+ try{controller?.dispose?.()}catch(error){try{OperationDiagnostics?.error?.('audio-resource-dispose',error,{reason})}catch{}}
+ try{Object.values(state.mediaElements||{}).forEach(media=>media.pause?.())}catch{}
+ try{stage7PlaybackClock?.pause?.(performance.now())}catch{}
+ stage7PlaybackClock=null;stage7PlaybackClockKey='';stage7PlaybackMonitor=null;stage7LastPresentedFrame=-1;
+ stage7MediaPlayAttempts=new WeakSet();
+}
+function stage7DisposeProjectMediaResources(reason='manual'){
+ stage7DisposePlaybackResources(reason);
+ try{window.TextVideoEditerPreviewIntegration?.dispose?.()}catch(error){try{OperationDiagnostics?.error?.('preview-resource-dispose',error,{reason})}catch{}}
+}
 
 /*
  * Stage 7E media reuse policy:
@@ -12143,7 +12173,7 @@ function timelineLaneKindForElement(element){
  return type==='video'?'video':type==='audio'?'audio':'image';
 }
 function defaultTimelineLaneSpec(kind,number=1){
- return batchTimelineTrackSpec(kind==='image'?'image':kind,number);
+ return timelineLaneTrackSpec(kind==='image'?'image':kind,number);
 }
 function timelineLaneSpecForElement(element){
  const projectTracks=Array.isArray(state.project?.tracks)?state.project.tracks:[];
@@ -12157,7 +12187,7 @@ function timelineLaneSpecForElement(element){
   return {id,name:String(found.name||defaultTimelineLaneSpec(kind,parsed?Number(parsed[2]):1).name),order:Number.isFinite(Number(found.order))?Number(found.order):0,kind};
  }
  const parsed=/^tve-(video|overlay|audio)-(\d+)$/.exec(id);
- if(parsed){const kind=parsed[1]==='overlay'?'image':parsed[1];return {...batchTimelineTrackSpec(kind,Number(parsed[2])),id};}
+ if(parsed){const kind=parsed[1]==='overlay'?'image':parsed[1];return {...timelineLaneTrackSpec(kind,Number(parsed[2])),id};}
  return {id,name:String(element?.trackName||`トラック ${id.slice(0,8)}`),order:Number(element?.trackOrder)||0,kind:fallbackKind};
 }
 function collectTimelineLanes(elements){
@@ -12942,7 +12972,7 @@ function syncStyledRangeProgressIn(root=document){
  root.querySelectorAll?.(selector).forEach(syncStyledRangeProgress);
 }
 function makeEffectCard(fx,scope,index){const card=document.createElement('div');card.className='effect-item';const labels={colorAdjust:'色調整',blur:'ぼかし',noise:'ノイズ',glitch:'グリッチ',colorShift:'カラーシフト',chromaKey:'クロマキー',glow:'発光'};const param=fx.parameters||{};const key=fx.type==='blur'?'radius':fx.type==='colorAdjust'?'saturation':fx.type==='glitch'?'intensity':fx.type==='noise'?'amount':fx.type==='glow'?'strength':fx.type==='colorShift'?'amount':'threshold';const val=Number(param[key]??(key==='radius'?8:.3));card.innerHTML=`<div class="effect-head"><span class="fx-icon">✦</span><span class="effect-info"><b>${labels[fx.type]||fx.type}</b><small>${fx.effectSet||'genericEffect'} · ${scope==='global'?'合成全体':'素材別'} · ${index+1}</small></span><button class="toggle" role="switch" aria-checked="${fx.enabled!==false}" data-effect-toggle="${scope}" data-index="${index}" aria-label="有効・無効"></button></div><div class="effect-controls"><label>${key}</label><input type="range" min="0" max="${key==='radius'?32:1}" step="${key==='radius'?1:.01}" value="${val}" data-effect-param="${scope}" data-index="${index}" data-param="${key}"><output>${val.toFixed(key==='radius'?0:2)}</output></div><div class="effect-buttons"><button class="subtle-btn small" data-effect-move="${scope}" data-index="${index}" data-dir="-1">↑ 上へ</button><button class="subtle-btn small" data-effect-move="${scope}" data-index="${index}" data-dir="1">↓ 下へ</button><button class="danger-btn small" data-effect-delete="${scope}" data-index="${index}">削除</button></div>`;return card}
-function renderAll(){updateDuration();updateBatchTimelineToolbar();updateTimelineMultiSelectionToolbar();renderTimeline();renderMediaLibrary();renderSelection();renderTextElementList();renderEffects();drawBoth();syncPlaybackUI();$('#undoBtn').disabled=!state.undo.length;$('#redoBtn').disabled=!state.redo.length;$('#historySummary').textContent=`直近の操作：${state.historyLabel} ／ 取り消し可能：${state.undo.length}件`}
+function renderAll(){updateDuration();updateTimelineMultiSelectionToolbar();renderTimeline();renderMediaLibrary();renderSelection();renderTextElementList();renderEffects();drawBoth();syncPlaybackUI();$('#undoBtn').disabled=!state.undo.length;$('#redoBtn').disabled=!state.redo.length;$('#historySummary').textContent=`直近の操作：${state.historyLabel} ／ 取り消し可能：${state.undo.length}件`}
 function setCurrentTime(t){
  const config=stage7FrameConfig();
  state.currentTime=stage7AlignSeconds(t,config);
@@ -13023,8 +13053,6 @@ function releaseSourcePreviewMedia(){
 let cutMediaLibraryRenderRun=0;
 let cutSharedLibraryRenderRun=0;
 const cutSharedLibrarySelected=new Set();
-const batchTimelineSelected=[];
-let batchTimelinePlacementBusy=false;
 let cutLibraryScope='project';
 let cutLibraryLayout='list';
 let cutLibraryFiltersExpanded=false;
@@ -13173,15 +13201,14 @@ async function renderCutSharedLibrary(){
   const tags=(Array.isArray(asset.tags)?asset.tags:[]).slice(0,4).map(tag=>`<span class="cut-shared-tag">${escapeHtml(tag)}</span>`).join('');
   const card=document.createElement('article');card.className='cut-shared-asset-card'+(selected?' is-selected':'');card.dataset.assetId=id;card.draggable=true;
   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.cutSharedSelect=id;checkbox.checked=selected;checkbox.disabled=already;checkbox.setAttribute('aria-label',`${asset.name||'素材'}をプロジェクト追加対象に選択`);
-  const batchCheck=document.createElement('input');batchCheck.type='checkbox';batchCheck.className='cut-batch-select';batchCheck.dataset.batchTimelineSelect=id;batchCheck.checked=batchTimelineSelected.includes(id);batchCheck.setAttribute('aria-label',`${asset.name||'素材'}を一括タイムライン配置に選択`);batchCheck.title='一括配置に選択';
-  const thumb=document.createElement('div');thumb.className='cut-shared-thumb';thumb.dataset.cutSharedThumb=id;thumb.dataset.hubThumbAssetId=id;thumb.dataset.hubThumbFallback=asset.type==='video'?'V':asset.type==='audio'?'♫':'I';thumb.textContent=thumb.dataset.hubThumbFallback;
+    const thumb=document.createElement('div');thumb.className='cut-shared-thumb';thumb.dataset.cutSharedThumb=id;thumb.dataset.hubThumbAssetId=id;thumb.dataset.hubThumbFallback=asset.type==='video'?'V':asset.type==='audio'?'♫':'I';thumb.textContent=thumb.dataset.hubThumbFallback;
   const copy=document.createElement('div');copy.className='cut-shared-copy';
   copy.innerHTML=`<strong class="cut-shared-name" title="${escapeAttr(asset.name||'名称未設定素材')}">${escapeHtml(asset.name||'名称未設定素材')}</strong><span class="cut-shared-meta">${escapeHtml(typeLabel)} · ${escapeHtml(formatHubBytes(asset.size))} · ${escapeHtml(detail||'長さ未取得')}</span><span class="cut-shared-location">${escapeHtml(folderName)}</span><span class="cut-shared-tags">${tags||'<span class="cut-shared-tag is-muted">タグなし</span>'}</span><span class="cut-shared-status">${already?'✓ このプロジェクトに登録済み':asset.favorite?'★ お気に入り':''}</span>`;
   const actions=document.createElement('div');actions.className='cut-shared-actions';
   if(already){const button=document.createElement('button');button.type='button';button.className='subtle-btn small';button.dataset.cutSharedPreview=id;button.textContent='確認';actions.append(button)}
   else{const button=document.createElement('button');button.type='button';button.className='subtle-btn small';button.dataset.cutSharedAdd=id;button.textContent='追加';actions.append(button)}
   const place=document.createElement('button');place.type='button';place.className='subtle-btn small cut-shared-place';place.dataset.cutSharedPlace=id;place.textContent='配置';place.title='プロジェクトに登録して、再生位置からタイムラインへ配置';actions.append(place);
-  card.append(checkbox,batchCheck,thumb,copy,actions);host.append(card);
+  card.append(checkbox,thumb,copy,actions);host.append(card);
   if((index+1)%24===0&&index+1<filtered.length){await yieldToMain();if(run!==cutSharedLibraryRenderRun)return}
  }
  setCutLibraryLayout(cutLibraryLayout);
@@ -13252,7 +13279,7 @@ function renderMediaLibrary(){
    const detail=[type==='video'?'動画':type==='audio'?'音声':type==='image'?'画像':'素材',formatHubBytes(record?.size??meta.size??0),type==='image'?(record?.width&&record?.height?`${record.width}×${record.height}`:''):formatMediaDuration(record?.duration??meta.duration)].filter(Boolean).join(' · ');
    const tagText=(record?.tags||[]).slice(0,3).join(' · ');
    row.innerHTML=`<span class="media-library-thumb" data-cut-thumb="${escapeAttr(asset.id)}" data-hub-thumb-asset-id="${escapeAttr(asset.id)}" data-hub-thumb-cache-key="${escapeAttr(record?hubThumbCacheKeyForRecord(asset.id,record):'')}"><span class="media-library-icon">${icon}</span></span><span class="media-library-info"><b title="${escapeAttr(name)}">${escapeHtml(name)}</b><small>${escapeHtml(detail)}</small><small>${escapeHtml([folderName,tagText].filter(Boolean).join(' · ')||record?.mimeType||meta.mimeType||'共通ライブラリ素材')}</small></span><button class="subtle-btn small" type="button" data-source-select="${escapeAttr(asset.id)}">確認</button><button class="subtle-btn small media-library-place" type="button" data-insert-project-asset="${escapeAttr(asset.id)}">配置</button><button class="subtle-btn small media-library-remove" type="button" data-remove-project-asset="${escapeAttr(asset.id)}" aria-label="プロジェクトから外す" title="プロジェクトから外す">×</button>`;
-   const batchPick=document.createElement('input');batchPick.type='checkbox';batchPick.className='cut-batch-select';batchPick.dataset.batchTimelineSelect=String(asset.id);batchPick.checked=batchTimelineSelected.includes(String(asset.id));batchPick.setAttribute('aria-label',`${name}を一括タイムライン配置に選択`);batchPick.title='一括配置に選択';row.prepend(batchPick);host.append(row);
+   host.append(row);
    if((index+1)%24===0&&index+1<assets.length){await yieldToMain();if(run!==cutMediaLibraryRenderRun)return []}
   }
   return assets;
@@ -13279,7 +13306,6 @@ function removeProjectAssetFromBin(id){
  const used=(state.project.elements||[]).some(element=>String(element.assetId||'')===String(id));
  if(used){toast('タイムラインで使用中の素材は、先に該当クリップを削除してください。素材本体は共通ライブラリに残ります。');return}
  const asset=(state.project.assets||[]).find(item=>String(item.id)===String(id));if(!asset)return;
- if(batchTimelineSelected.includes(String(id)))setBatchTimelineAssetSelection(String(id),false);
  commit('プロジェクトから素材を外す',project=>{project.assets=(project.assets||[]).filter(item=>String(item.id)!==String(id))});
  if(String(sourceAssetId)===String(id)){
   releaseSourcePreviewMedia();
@@ -13294,261 +13320,11 @@ function selectSourceAsset(id){const asset=getAsset(id);if(!asset)return;release
 function sourceMedia(){return $('#sourceMediaElement')}
 function syncSourceTime(){const m=sourceMedia();if(!m)return;$('#sourceCurrentTime').textContent=formatSourceTime(m.currentTime||0)}
 function setSourcePoint(which){const m=sourceMedia();if(!m)return toast('先に素材を選択してください');const input=which==='in'?$('#sourceInPoint'):$('#sourceOutPoint');input.value=(Number(m.currentTime)||0).toFixed(3)}
-const TIMELINE_ASSET_DRAG_TYPE='application/x-textvideoediter-asset-id';
-let activeLibraryDragAssetId='',activeLibraryDragRow=null,libraryAssetDragInteraction=null;
-function clearLibraryAssetDragState(){
- activeLibraryDragRow?.classList.remove('is-dragging');activeLibraryDragRow=null;activeLibraryDragAssetId='';clearTimelineDropTarget();
- libraryAssetDragInteraction?.finish();libraryAssetDragInteraction=null;
-}
-function timelineDropTimeFromClientX(clientX){
- const inner=$('#timelineInner'),labelWidth=timelineLabelWidth();if(!inner)return Math.max(0,Number(state.currentTime)||0);
- const rect=inner.getBoundingClientRect(),scale=Math.max(1,Number(state.zoom)||55),fps=Math.max(1,Number(state.project?.projectSettings?.fps)||30);
- const offset=clientX-rect.left-labelWidth;const raw=offset<0?Math.max(0,Number(state.currentTime)||0):Math.max(0,offset/scale);return Math.round(raw*fps)/fps;
-}
-function ensureTimelineDropIndicator(){
- const inner=$('#timelineInner');if(!inner)return null;let mark=inner.querySelector('.timeline-drop-indicator');
- if(!mark){mark=document.createElement('div');mark.className='timeline-drop-indicator';mark.setAttribute('aria-hidden','true');mark.innerHTML='<span>ここに配置</span>';inner.append(mark)}return mark;
-}
-let activeTimelineDropTrackId='';
-function showTimelineDropTarget(clientX,trackId=''){
- const scroll=$('#timelineScroll'),inner=$('#timelineInner');if(!scroll||!inner)return;
- scroll.classList.add('is-drop-active');
- if(activeTimelineDropTrackId!==String(trackId||'')){
-  $$('#timelineTracks .track-row.is-drop-target').forEach(row=>row.classList.remove('is-drop-target'));
-  activeTimelineDropTrackId=String(trackId||'');
- }
- if(activeTimelineDropTrackId){const target=Array.from($$('#timelineTracks .track-row')).find(row=>row.dataset.trackId===activeTimelineDropTrackId);target?.classList.add('is-drop-target')}
- const mark=ensureTimelineDropIndicator();if(!mark)return;
- const {scale,labelWidth}=syncTimelineExtent(),time=timelineDropTimeFromClientX(clientX);mark.style.left=`${labelWidth+time*scale}px`;mark.dataset.time=time.toFixed(3);mark.dataset.trackId=activeTimelineDropTrackId;mark.hidden=false;
-}
-function clearTimelineDropTarget(){
- $('#timelineScroll')?.classList.remove('is-drop-active');
- $$('#timelineTracks .track-row.is-drop-target').forEach(row=>row.classList.remove('is-drop-target'));
- activeTimelineDropTrackId='';
- const mark=$('#timelineInner .timeline-drop-indicator');if(mark){mark.hidden=true;delete mark.dataset.trackId}
-}
-function updateBatchTimelineToolbar(){
- const toolbar=$('#cutBatchTimelineToolbar'),count=$('#cutBatchTimelineCount'),open=$('#cutBatchTimelineOpen'),clear=$('#cutBatchTimelineClear');
- const total=batchTimelineSelected.length;if(toolbar)toolbar.hidden=total===0;if(count)count.textContent=`${total}件選択中`;if(open){open.disabled=total===0;open.textContent=total?`一括配置を設定（${total}）`:'一括配置を設定'}if(clear)clear.disabled=total===0;
-}
-function setBatchTimelineAssetSelection(assetId,checked){
- const id=String(assetId||'');if(!id)return;
- const index=batchTimelineSelected.indexOf(id);
- if(checked&&index<0)batchTimelineSelected.push(id);else if(!checked&&index>=0)batchTimelineSelected.splice(index,1);
- updateBatchTimelineToolbar();
- const modal=$('#batchTimelinePlacementModal');if(modal?.classList.contains('open'))renderBatchTimelinePlacementList();
-}
-function clearBatchTimelineAssetSelection(){
- batchTimelineSelected.splice(0,batchTimelineSelected.length);
- $$('[data-batch-timeline-select]').forEach(input=>{input.checked=false});
- updateBatchTimelineToolbar();
- if($('#batchTimelinePlacementModal')?.classList.contains('open'))renderBatchTimelinePlacementList();
-}
-function moveBatchTimelineAsset(direction,id){
- const from=batchTimelineSelected.indexOf(String(id));if(from<0)return;
- const to=from+(direction==='up'?-1:1);if(to<0||to>=batchTimelineSelected.length)return;
- const [item]=batchTimelineSelected.splice(from,1);batchTimelineSelected.splice(to,0,item);renderBatchTimelinePlacementList();
-}
-function batchAssetTypeLabel(type){return type==='video'?'動画':type==='image'?'画像':type==='audio'?'音声':'未対応'}
-async function renderBatchTimelinePlacementList(){
- const host=$('#batchTimelinePlacementList');if(!host)return;
- const ids=batchTimelineSelected.slice();if(!ids.length){host.innerHTML='<div class="empty-state">素材が選択されていません。</div>';return}
- host.innerHTML='<div class="empty-state">素材情報を確認しています…</div>';
- try{
-  const [records]=await Promise.all([getAssetLibraryRecords()]);
-  const map=new Map(records.map(record=>[String(record.id),record]));
-  const projectMap=new Map((state.project?.assets||[]).map(asset=>[String(asset.id),asset]));
-  host.replaceChildren();
-  ids.forEach((id,index)=>{
-   const record=map.get(id),projectAsset=projectMap.get(id),asset=projectAsset||record;
-   const row=document.createElement('div');row.className='batch-timeline-placement-row';row.dataset.batchId=id;
-   const order=document.createElement('span');order.className='batch-timeline-order';order.textContent=String(index+1);
-   const copy=document.createElement('div');copy.className='batch-timeline-placement-copy';
-   const name=document.createElement('strong');name.textContent=record?.name||projectAsset?.name||'素材データが見つかりません';
-   const type=record?.type||projectAsset?.type||'unknown';
-   const duration=type==='image'?5:Number(record?.duration??projectAsset?.metadata?.duration)||0;
-   const meta=document.createElement('small');meta.textContent=`${batchAssetTypeLabel(type)} · ${duration>0?formatMediaDuration(duration):'長さは配置時に取得'}`;
-   copy.append(name,meta);
-   const actions=document.createElement('div');actions.className='batch-timeline-placement-actions';
-   const up=document.createElement('button');up.type='button';up.className='subtle-btn small';up.textContent='↑';up.title='上へ';up.dataset.batchMove='up';up.dataset.batchId=id;up.disabled=index===0;
-   const down=document.createElement('button');down.type='button';down.className='subtle-btn small';down.textContent='↓';down.title='下へ';down.dataset.batchMove='down';down.dataset.batchId=id;down.disabled=index===ids.length-1;
-   actions.append(up,down);row.append(order,copy,actions);host.append(row);
-  });
- }catch(error){host.innerHTML=`<div class="empty-state">素材情報を読み込めません：${escapeHtml(error?.message||error)}</div>`}
-}
-async function openBatchTimelinePlacement(){
- if(!batchTimelineSelected.length)return toast('一括配置する素材を選択してください');
- const mode=$('#batchTimelineStartMode'),start=$('#batchTimelineStartTime');
- if(mode&&start){mode.value='playhead';start.value=Math.max(0,Number(state.currentTime)||0).toFixed(2);start.disabled=true}
- $('#batchTimelinePlacementError').textContent='';
- await renderBatchTimelinePlacementList();openModal('batchTimelinePlacementModal');
-}
-function batchTimelineTrackSpec(type,trackNumber){
+function timelineLaneTrackSpec(type,trackNumber){
  const number=Math.max(1,Math.min(5,Math.floor(Number(trackNumber)||1)));
  if(type==='video')return{id:`tve-video-${number}`,name:`映像 ${number}`,order:number-1,kind:'video'};
  if(type==='image')return{id:`tve-overlay-${number}`,name:`オーバーレイ ${number}`,order:10+number-1,kind:'image'};
  return{id:`tve-audio-${number}`,name:`音声 ${number}`,order:20+number-1,kind:'audio'};
-}
-async function resolveBatchAssetDuration(asset){
- const type=String(asset?.type||''),known=Number(asset?.metadata?.duration??asset?.duration)||0;
- if(type==='image')return 5;
- if(Number.isFinite(known)&&known>0)return known;
- const url=await ensureEditorAssetUrl(String(asset.id));if(!url)throw new Error(`${asset.name||'素材'}の実データを読み込めません`);
- const media=document.createElement(type==='audio'?'audio':'video');media.preload='metadata';
- const duration=await new Promise((resolve,reject)=>{
-  let settled=false,timer=0;const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);media.removeAttribute('src');try{media.load()}catch{}fn(value)};
-  timer=setTimeout(()=>finish(reject,new Error(`${asset.name||'素材'}の長さを取得できません（読み込みタイムアウト）`)),12000);
-  media.addEventListener('loadedmetadata',()=>{const value=Number(media.duration);if(Number.isFinite(value)&&value>0)finish(resolve,value);else finish(reject,new Error(`${asset.name||'素材'}の再生時間が不明です`))},{once:true});
-  media.addEventListener('error',()=>finish(reject,new Error(`${asset.name||'素材'}のメタデータを読み取れません`)),{once:true});
-  media.src=url;try{media.load()}catch{}
- });
- return duration;
-}
-async function placeBatchTimelineAssets(){
- if(batchTimelinePlacementBusy)return;
- const ids=batchTimelineSelected.slice();if(!ids.length)return;
- const button=$('#batchTimelinePlacementConfirm'),errorHost=$('#batchTimelinePlacementError');
- const gap=Number($('#batchTimelineGap').value),mode=$('#batchTimelineStartMode').value;
- let start=mode==='zero'?0:mode==='custom'?Number($('#batchTimelineStartTime').value):Number(state.currentTime)||0;
- if(!Number.isFinite(gap)||gap<0||gap>3600){errorHost.textContent='素材間隔は0〜3600秒で指定してください。';return}
- if(!Number.isFinite(start)||start<0||start>86400){errorHost.textContent='開始時間は0〜86400秒で指定してください。';return}
- const laneNumbers={video:$('#batchTimelineVideoTrack').value,image:$('#batchTimelineImageTrack').value,audio:$('#batchTimelineAudioTrack').value};
- const busy=InteractionManager.beginBusy(button,{label:'素材を準備しています…'});if(!busy)return;
- batchTimelinePlacementBusy=true;errorHost.textContent='';
- try{
-  const records=await getAssetLibraryRecords(),recordMap=new Map(records.map(record=>[String(record.id),record]));
-  const missing=ids.filter(id=>!recordMap.has(id)&&!getAsset(id));if(missing.length)throw new Error(`共通ライブラリで見つからない素材があります（${missing.length}件）。ライブラリを更新して選び直してください。`);
-  // 先に全素材のBlob参照と再生時間を確認する。途中の素材で失敗しても一部だけ登録されないようにする。
-  const assets=[];
-  for(const id of ids){
-   const record=recordMap.get(id),current=getAsset(id);
-   const asset=current||createProjectAssetReference(record);
-   if(!['video','image','audio'].includes(asset.type))throw new Error(`${asset.name||id}はタイムラインに配置できない種類です`);
-   const url=await ensureEditorAssetUrl(id);if(!url)throw new Error(`${asset.name||record?.name||id}の実データを読み込めません`);
-   const duration=await resolveBatchAssetDuration({...asset,metadata:{...(asset.metadata||{}),duration:Number(asset.metadata?.duration??record?.duration)||0}});
-   assets.push({...asset,metadata:{...(asset.metadata||{}),duration}});
-  }
-  const tracksToAdd=new Map(),elements=[];let cursor=start;
-  for(const asset of assets){
-   const type=asset.type,track=batchTimelineTrackSpec(type,laneNumbers[type]);tracksToAdd.set(track.id,track);
-   const element=buildTimelineElementFromAsset(asset,cursor);element.trackId=track.id;element.trackOrder=track.order;
-   element.metadata={...(element.metadata||{}),batchPlaced:true,batchPlacementGroup:`batch-${Date.now()}`};
-   elements.push(element);cursor+=element.timing.duration+gap;
-  }
-  state.selectedId=elements[0]?.id||null;
-  commit(`${elements.length}件の素材を一括配置`,project=>{
-   project.assets=Array.isArray(project.assets)?project.assets:[];
-   const registered=new Set(project.assets.map(item=>String(item.id)));
-   for(const id of ids){
-    if(registered.has(id))continue;
-    const record=recordMap.get(id);if(!record)throw new Error(`${id}の素材情報が見つかりません`);
-    project.assets.push(createProjectAssetReference(record));registered.add(id);
-   }
-   project.tracks=Array.isArray(project.tracks)?project.tracks:[];
-   for(const track of tracksToAdd.values()){
-    const index=project.tracks.findIndex(item=>String(item.id)===track.id);
-    if(index>=0)project.tracks[index]={...project.tracks[index],...track};else project.tracks.push(track);
-   }
-   project.elements.push(...elements);
-  });
-  const scroll=$('#timelineScroll'),last=elements[elements.length-1],x=timelineLabelWidth()+elementEnd(last)*state.zoom;
-  if(scroll&&x>scroll.scrollLeft+scroll.clientWidth-80)scroll.scrollLeft=Math.max(0,x-scroll.clientWidth+120);
-  const endTime=elementEnd(last);clearBatchTimelineAssetSelection();await closeModal('batchTimelinePlacementModal');
-  renderMediaLibrary();renderCutSharedLibrary();toast(`${elements.length}件を${start.toFixed(2)}秒から順番に配置しました（終了 ${endTime.toFixed(2)}秒）`);
- }catch(error){errorHost.textContent=error?.message||'一括配置に失敗しました';console.error('Batch timeline placement failed:',error)}
- finally{batchTimelinePlacementBusy=false;busy.finish()}
-}
-function handleLibraryAssetDragStart(event){
- const row=event.target.closest('.media-library-item,.cut-shared-asset-card');if(!row)return;
- if(event.target.closest('button,input,select,a')){event.preventDefault();return}
- const id=String(row.dataset.assetId||'');if(!id){event.preventDefault();return}
- activeLibraryDragAssetId=id;
- try{event.dataTransfer.setData(TIMELINE_ASSET_DRAG_TYPE,id);event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='copy';}catch{event.preventDefault();activeLibraryDragAssetId='';return}
- activeLibraryDragRow=row;row.classList.add('is-dragging');
- libraryAssetDragInteraction=InteractionManager.beginGesture('library-asset-drag',()=>clearLibraryAssetDragState(),{assetId:id});
-}
-function handleLibraryAssetDragEnd(){clearLibraryAssetDragState()}
-function draggedLibraryAssetId(event){if(activeLibraryDragAssetId)return activeLibraryDragAssetId;try{return event.dataTransfer.getData(TIMELINE_ASSET_DRAG_TYPE)||event.dataTransfer.getData('text/plain')||''}catch{return ''}}
-async function getOrAttachProjectAsset(assetId){
- let asset=getAsset(assetId);if(asset)return asset;
- const added=await attachSharedAssetsToCurrentProject([assetId]);asset=getAsset(assetId);
- if(!asset&&!added)throw new Error('素材をプロジェクトへ登録できませんでした');
- if(!asset)asset=getAsset(assetId);if(!asset)throw new Error('登録後の素材データを確認できません');return asset;
-}
-function buildTimelineElementFromAsset(asset,startTime){
- const type=String(asset?.type||'');if(!['video','image','audio'].includes(type))throw new Error('この種類の素材はタイムラインへ配置できません');
- const meta=asset.metadata||{},sourceDuration=type==='image'?5:Number(meta.duration??asset.duration)||0;
- if(type!=='image'&&(!Number.isFinite(sourceDuration)||sourceDuration<=0))throw new Error('素材の再生時間を取得できません。先にソースプレビューで確認してください。');
- const duration=type==='image'?5:sourceDuration,sourceIn=0,sourceOut=duration,ps=state.project.projectSettings||{};
- const transform=type==='video'?{x:0,y:0,width:Number(ps.width)||1920,height:Number(ps.height)||1080,rotation:0,opacity:1,zIndex:0}:type==='image'?{x:100,y:120,width:500,height:500,rotation:0,opacity:1,zIndex:5}:{x:0,y:0,width:0,height:0,rotation:0,opacity:1,zIndex:-1};
- return {id:uid(type),type,role:type==='video'?'main_video':type==='audio'?'addon_audio':'overlay_image',name:asset.name||'名称未設定素材',assetId:String(asset.id),attachMode:'timeline',timing:{timelineStart:Math.max(0,Number(startTime)||0),sourceIn,sourceOut,duration,speed:1},transform,style:type==='audio'?{volume:1}:{},effects:{cutEdit:[],effectEdit:[]},metadata:{placedFromLibrary:true}};
-}
-async function placeLibraryAssetOnTimeline(assetId,startTime=state.currentTime,targetTrackId=''){
- try{
-  const id=String(assetId);let asset=getAsset(id);
-  if(!asset){const records=await getAssetLibraryRecords();const record=records.find(item=>String(item.id)===id);if(record)asset=createProjectAssetReference(record)}
-  if(!asset)throw new Error('素材が共通ライブラリに見つかりません');
-  const kind=timelineLaneKindForElement({type:asset.type});
-  const track=targetTrackId?timelineLaneSpecForElement({type:asset.type,trackId:targetTrackId}):defaultTimelineLaneSpec(kind,1);
-  if(track.kind!==kind)throw new Error(`${asset.type==='audio'?'音声':asset.type==='video'?'動画':'画像'}素材は${track.name}には配置できません`);
-  asset=getAsset(id)||await getOrAttachProjectAsset(id);
-  const element=buildTimelineElementFromAsset(asset,startTime);element.trackId=track.id;element.trackOrder=track.order;
-  commit('ライブラリ素材をタイムラインへ配置',project=>{
-   project.tracks=Array.isArray(project.tracks)?project.tracks:[];
-   if(!project.tracks.some(item=>String(item.id)===track.id))project.tracks.push({...track});
-   project.elements.push(element);
-  });
-  state.selectedId=element.id;renderAll();
-  const scroll=$('#timelineScroll'),x=timelineLabelWidth()+element.timing.timelineStart*state.zoom;
-  if(scroll&&x>scroll.scrollLeft+scroll.clientWidth-80)scroll.scrollLeft=Math.max(0,x-scroll.clientWidth+120);
-  toast(`${asset.name||'素材'}を${track.name}の${element.timing.timelineStart.toFixed(2)}秒から配置しました`);return true;
- }catch(error){toast(error?.message||'素材を配置できませんでした');return false}
-}
-function handleTimelineAssetDragOver(event){
- const id=draggedLibraryAssetId(event);if(!id)return;
- event.preventDefault();try{event.dataTransfer.dropEffect='copy'}catch{}
- const row=event.target.closest('.timeline-lane-row'),area=event.target.closest('.track-area');showTimelineDropTarget(event.clientX,area?row?.dataset.trackId||'':'');
-}
-async function handleTimelineAssetDrop(event){
- const id=draggedLibraryAssetId(event);if(!id)return;
- event.preventDefault();const time=timelineDropTimeFromClientX(event.clientX),row=event.target.closest('.timeline-lane-row'),area=event.target.closest('.track-area'),trackId=area?row?.dataset.trackId||'':'';
- clearLibraryAssetDragState();await placeLibraryAssetOnTimeline(id,time,trackId);
-}
-function insertSourceRange(){const asset=getAsset(sourceAssetId),m=sourceMedia();if(!asset||!m)return;const sourceIn=Math.max(0,Number($('#sourceInPoint').value)||0),duration=asset.type==='image'?5:(Number(m.duration)||0),sourceOut=Math.min(duration||Infinity,Number($('#sourceOutPoint').value)||duration);if(!(sourceOut>sourceIn))return toast('OUTはINより後の時間にしてください');const clipDuration=sourceOut-sourceIn,type=asset.type,track=defaultTimelineLaneSpec(timelineLaneKindForElement(asset),1);const role=type==='video'?'main_video':type==='audio'?'addon_audio':'overlay_image';const transform=type==='video'?{x:0,y:0,width:state.project.projectSettings.width,height:state.project.projectSettings.height,rotation:0,opacity:1,zIndex:0}:type==='image'?{x:100,y:120,width:500,height:500,rotation:0,opacity:1,zIndex:5}:{x:0,y:0,width:0,height:0,rotation:0,opacity:1,zIndex:0};const element={id:uid(type),type,trackId:track.id,trackOrder:track.order,role,name:asset.name,assetId:asset.id,attachMode:'timeline',timing:{timelineStart:state.currentTime,sourceIn,sourceOut,duration:clipDuration,speed:1},transform,style:{},effects:{cutEdit:[],effectEdit:[]},metadata:{}};commit('IN/OUT範囲をタイムラインへ追加',p=>{p.tracks=Array.isArray(p.tracks)?p.tracks:[];if(!p.tracks.some(item=>String(item.id)===track.id))p.tracks.push({...track});p.elements.push(element)});state.selectedId=element.id;renderAll();toast('指定範囲をタイムラインに追加しました')}
-function rippleDeleteSelected(){
- const element=selected();if(!element)return toast('削除するクリップを選択してください');
- try{
-  const data=stage7CreateFrameDocument(state.project),target=data.elements.find(item=>String(item.id)===String(element.id));
-  if(!target)return toast('削除対象が見つかりません');
-  const rate=FrameEngine.normalizeRate(data.projectSettings.frameRate);
-  data.editorState={...(data.editorState||{}),playheadFrame:FrameEngine.secondsToFrame(Math.max(0,state.currentTime),rate,'nearest')};
-  const result=TimelineEngine.rippleDeleteRange(data,target.frameTiming.startFrame,target.frameTiming.endFrameExclusive,{idFactory:item=>uid(item.type)});
-  const next=stage7ApplyFrameDataToLegacy(state.project,result.document,result.changeSet);
-  const playhead=FrameEngine.frameToSeconds(result.document.editorState.playheadFrame,rate);
-  commit('リップル削除',project=>{project.elements=next.elements},{timelineChangeSets:[result.changeSet]});
-  state.selectedId=null;state.currentTime=playhead;stage7SyncClockToCurrentTime();renderAll();toast('フレーム単位で範囲を削除し、後続を詰めました');
- }catch(error){toast('リップル削除できません：'+String(error?.message||error));}
-}
-function removeTimelineGaps(){
- try{
-  const data=stage7CreateFrameDocument(state.project),rate=FrameEngine.normalizeRate(data.projectSettings.frameRate);
-  const videos=data.elements.filter(item=>item.type==='video').slice().sort((a,b)=>a.frameTiming.startFrame-b.frameTiming.startFrame);
-  if(videos.length<2)return toast('空白を詰めるには動画クリップが2つ以上必要です');
-  const gaps=[];for(let i=1;i<videos.length;i++){const start=videos[i-1].frameTiming.endFrameExclusive,end=videos[i].frameTiming.startFrame;if(end>start)gaps.push({start,end})}
-  if(!gaps.length)return toast('動画クリップ間に空白はありません');
-  // Process from right to left so earlier gap coordinates remain valid.
-  gaps.sort((a,b)=>b.start-a.start);
-  let current=data;const changeSets=[];
-  for(const gap of gaps){
-   const result=TimelineEngine.rippleDeleteRange(current,gap.start,gap.end,{idFactory:item=>uid(item.type)});
-   current=result.document;if(result.changeSet?.changes?.length)changeSets.push(result.changeSet);
-  }
-  if(!changeSets.length)return toast('詰める空白はありません');
-  const next=stage7ApplyFrameDataToLegacy(state.project,current,changeSets);
-  const playhead=FrameEngine.frameToSeconds(current.editorState.playheadFrame,rate);
-  commit('動画列の空白を詰める',project=>{project.elements=next.elements},{timelineChangeSets:changeSets});
-  state.currentTime=playhead;stage7SyncClockToCurrentTime();renderAll();toast('フレーム単位で動画列の空白を詰めました');
- }catch(error){toast('空白を詰められません：'+String(error?.message||error));}
 }
 async function importMedia(files){
  const chosen=[...(files||[])];if(!chosen.length)return;
@@ -13595,10 +13371,7 @@ function setApplicationView(view){
  const hub=$('#projectHub'),app=$('#app'),shell=$('#applicationShell');
  const previousView=document.body.dataset.appView||'';
  const target=view==='editor'?'editor':'hub',isHub=target==='hub';
- if(isHub&&previousView==='editor'){
-  try{if(state.playing)stopPlayback()}catch{}
-  try{window.TextVideoEditerPreviewIntegration?.dispose?.()}catch(error){try{OperationDiagnostics?.error?.('preview-resource-release-on-view-exit',error)}catch{}}
- }
+ if(isHub&&previousView==='editor')stage7DisposeProjectMediaResources('view-exit');
  if(shell)shell.dataset.activeView=target;
  document.body.dataset.appView=target;
  document.body.classList.toggle('project-hub-open',isHub);
@@ -13946,7 +13719,7 @@ function syncPlaybackUI(){
   button.dataset.playbackState=isPlaying?'playing':'paused';
  });
 }
-window.addEventListener('pagehide',()=>{try{stage7AudioPlaybackController?.dispose?.()}catch{}try{window.TextVideoEditerPreviewIntegration?.dispose()}catch{}});
+window.addEventListener('pagehide',()=>stage7DisposeProjectMediaResources('pagehide'));
 function startPlayback(){
  if(state.playing){stopPlayback();return}
  const config=stage7FrameConfig();
@@ -14325,10 +14098,7 @@ function initializeEditorWorkspaceView(){
 async function loadProjectIntoEditor(project){
  if(!project||!Array.isArray(project.elements)||!project.projectSettings)return false;
  const previousProjectId=String(state.project?.id||''),nextProjectId=String(project.id||'');
- if(previousProjectId&&nextProjectId&&previousProjectId!==nextProjectId){
-  try{if(state.playing)stopPlayback()}catch{}
-  try{window.TextVideoEditerPreviewIntegration?.dispose?.()}catch(error){try{OperationDiagnostics?.error?.('preview-resource-release-on-project-switch',error,{from:previousProjectId,to:nextProjectId})}catch{}}
- }
+ if(previousProjectId&&nextProjectId&&previousProjectId!==nextProjectId)stage7DisposeProjectMediaResources('project-switch');
  // グループ名・色・折りたたみ状態・並び順を、所属クリップ間で整合させてから保存／描画する。
  normalizeTimelineGroupMetadata(project);
  AppLoading.stageActive('project','assets','共通ライブラリとの素材情報を照合しています');
@@ -14921,6 +14691,8 @@ attachStartupRecoveryEvents();initializeProjectManager();stage7SyncSeekStepContr
 
 /* Stage 7 diagnostics are read-only; UI and project data remain owned by the editor. */
 window.TextVideoEditerPlaybackIntegration=Object.freeze({
+ apiVersion:1,
+ compatibility:'legacy-editor-playback',
  getSnapshot(){
   const config=stage7FrameConfig();
   const frame=stage7FrameAtSeconds(state.currentTime,config);
@@ -14928,7 +14700,8 @@ window.TextVideoEditerPlaybackIntegration=Object.freeze({
  },
  seekFrame(frame){const config=stage7FrameConfig();const target=FrameEngine.clampFrame(frame,0,config.durationFrames);setCurrentTime(stage7SecondsAtFrame(target,config));return this.getSnapshot();},
  play(){startPlayback();return this.getSnapshot();},
- pause(){stopPlayback();return this.getSnapshot();}
+ pause(){stopPlayback();return this.getSnapshot();},
+ dispose(){stage7DisposePlaybackResources('public-api-dispose');return this.getSnapshot();}
 });
 
 
