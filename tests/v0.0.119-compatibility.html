@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>V0.0.119 実旧プロジェクト・端末互換性</title>
+<style>
+:root{color-scheme:dark;background:#171817;color:#e7e5df;font:15px/1.65 system-ui,-apple-system,"Yu Gothic UI","Noto Sans JP",sans-serif}
+*{box-sizing:border-box}
+body{max-width:1080px;margin:0 auto;padding:28px 20px 56px}
+h1{font-size:1.5rem;margin:0 0 8px}
+h2{font-size:1.05rem;margin:0 0 8px}
+p{color:#b9b8b1}
+.panel{border:1px solid #464842;border-radius:10px;padding:18px;margin:18px 0;background:#20221f}
+button{border:1px solid #a88b4a;border-radius:7px;background:#a88b4a;color:#171817;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+input[type=file]{display:block;max-width:100%;margin:12px 0}
+.status{font-weight:700;margin:10px 0}
+.pass{color:#9fc69a}.fail{color:#e59c8e}.skip{color:#d2b875}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top;overflow-wrap:anywhere}
+th{color:#c8c5bb;font-weight:600}
+#summary{font-weight:700;margin-top:14px}
+code{color:#e4c98c}
+small{color:#aaa99f}
+#suite{position:fixed;left:-12000px;top:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none}
+.meta{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){body{padding:16px 12px 36px}.panel{padding:12px}table{font-size:12px}th,td{padding:7px 5px}button{width:100%}}
+</style>
+</head>
+<body>
+<h1>V0.0.119 — 実旧プロジェクト・端末互換性</h1>
+<p>実際の <code>.tveproj</code>／旧プロジェクトJSONを、テスト専用コピーとして検査します。元ファイルは変更せず、ファイルの内容を外部サーバーへ送信しません。V0.0.117／V0.0.118の回帰試験も引き続き実行します。</p>
+
+<section class="panel">
+ <h2>実ファイル（任意）</h2>
+ <p>過去のバージョンで保存した <code>.tveproj</code> またはプロジェクトJSON <code>.json</code> を選択してください。実データを使わない場合は未選択のままで合成fixture試験を実行できます。</p>
+ <input id="legacyFile" type="file" accept=".tveproj,.json,application/json,application/octet-stream">
+ <div id="fileInfo" class="meta">ファイル未選択</div>
+ <br>
+ <button id="run" disabled>V0.0.119 回帰試験を実行</button>
+ <div id="status" class="status">V0.0.118基盤を読み込んでいます…</div>
+ <div id="summary"></div>
+ <table><thead><tr><th>結果</th><th>検証項目</th><th>詳細</th></tr></thead><tbody id="results"><tr><td colspan="3">実行前です。</td></tr></tbody></table>
+</section>
+
+<section class="panel">
+ <h2>実機での追加確認</h2>
+ <p>Chromiumの端末エミュレーションだけではSafari／iOS／Androidの互換性を証明できません。各端末でこのページを開き、上の回帰試験を実行して結果を保存してください。手順と記録欄は次のチェックリストにあります。</p>
+ <p><a href="./v0.0.119-device-checklist.md">Safari／iOS／Android実機チェックリスト</a></p>
+</section>
+
+<iframe id="suite" title="V0.0.118回帰テスト" src="../tests/v0.0.118-regression.html"></iframe>
+<script>
+(() => {
+ 'use strict';
+ const suite=document.getElementById('suite');
+ const fileInput=document.getElementById('legacyFile');
+ const fileInfo=document.getElementById('fileInfo');
+ const runButton=document.getElementById('run');
+ const status=document.getElementById('status');
+ const results=document.getElementById('results');
+ const summary=document.getElementById('summary');
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const waitFor=async(fn,timeout=90000)=>{
+  const end=Date.now()+timeout;
+  while(Date.now()<end){try{if(fn())return true}catch{}await delay(100)}
+  return false;
+ };
+ let ready=false,running=false;
+ const bytesToHex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+ const profileName=new URLSearchParams(location.search).get('profile')||'Manual';
+
+ fileInput.addEventListener('change',()=>{
+  const file=fileInput.files?.[0];
+  if(!file){fileInfo.textContent='ファイル未選択';return;}
+  fileInfo.textContent='name='+file.name+' / bytes='+file.size+' / type='+(file.type||'unknown')+
+   ' / lastModified='+(file.lastModified?new Date(file.lastModified).toISOString():'unknown')+
+   '\nファイルはブラウザー内で検査します。';
+ });
+
+ const innerReady=()=> {
+  const win=suite.contentWindow,doc=suite.contentDocument;
+  const run=doc?.getElementById('run');
+  return !!run&&!run.disabled&&!!win.__V0118_READY__;
+ };
+ const init=async()=>{
+  const ok=await waitFor(innerReady,180000);
+  if(ok){ready=true;runButton.disabled=false;status.textContent='V0.0.118基盤の準備完了。';}
+  else status.textContent='回帰基盤を読み込めません。HTTPサーバー経由で開き直してください。';
+ };
+ suite.addEventListener('load',init);
+ if(suite.contentDocument?.readyState==='complete')init();
+
+ function render(rows){
+  results.replaceChildren();
+  for(const row of rows){
+   const tr=document.createElement('tr');
+   const a=document.createElement('td');a.className='status '+row.state;
+   a.textContent=row.state==='pass'?'PASS':row.state==='fail'?'FAIL':'SKIP';
+   const b=document.createElement('td');b.textContent=row.name;
+   const c=document.createElement('td');c.textContent=row.detail||'';
+   tr.append(a,b,c);results.append(tr);
+  }
+  const pass=rows.filter(x=>x.state==='pass').length;
+  const fail=rows.filter(x=>x.state==='fail').length;
+  const skip=rows.filter(x=>x.state==='skip').length;
+  summary.textContent='PASS '+pass+' / FAIL '+fail+' / SKIP '+skip;
+  summary.className=fail?'fail':'pass';
+  window.__V0119_RESULT__={rows,totals:{pass,fail,skip}};
+ }
+
+ function add(rows,name,state,detail){rows.push({name,state,detail:String(detail||'')});}
+
+ async function checkIndexedDB(){
+  const dbName='tme-v0119-device-probe-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+  const key='probe-'+Math.random().toString(36).slice(2);
+  const payload={key,createdAt:Date.now(),value:'round-trip'};
+  let db;
+  try{
+   db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open(dbName,1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('probe',{keyPath:'key'});
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('IndexedDB open failed'));
+    req.onblocked=()=>reject(new Error('IndexedDB open blocked'));
+   });
+   await new Promise((resolve,reject)=>{
+    const tx=db.transaction('probe','readwrite');
+    tx.objectStore('probe').put(payload);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('write failed'));tx.onabort=()=>reject(tx.error||new Error('write aborted'));
+   });
+   const value=await new Promise((resolve,reject)=>{
+    const req=db.transaction('probe','readonly').objectStore('probe').get(key);
+    req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error||new Error('read failed'));
+   });
+   const ok=value?.value===payload.value;
+   db.close();db=null;
+   const deleted=await new Promise(resolve=>{
+    const req=indexedDB.deleteDatabase(dbName);
+    req.onsuccess=()=>resolve(true);req.onerror=()=>resolve(false);req.onblocked=()=>resolve(false);
+   });
+   return {ok:ok&&deleted,detail:'write/read='+ok+' / temporary DB deleted='+deleted};
+  }finally{try{db?.close()}catch{}}
+ }
+
+ async function checkAudio(){
+  const Ctor=window.AudioContext||window.webkitAudioContext;
+  if(!Ctor)return {state:'skip',detail:'AudioContext APIがありません'};
+  const sampleRate=8000,samples=800,buffer=new ArrayBuffer(44+samples*2),view=new DataView(buffer);
+  const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+  write(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);write(8,'WAVE');write(12,'fmt ');
+  view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+  view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);
+  write(36,'data');view.setUint32(40,samples*2,true);
+  for(let i=0;i<samples;i++)view.setInt16(44+i*2,Math.round(Math.sin(i/10)*5000),true);
+  let context;
+  try{
+   context=new Ctor();
+   const decoded=await context.decodeAudioData(buffer.slice(0));
+   return {state:decoded.length===samples?'pass':'fail',detail:'decoded='+decoded.length+' frames / sampleRate='+decoded.sampleRate};
+  }catch(error){return {state:'fail',detail:error?.message||String(error)}}
+  finally{try{await context?.close()}catch{}}
+ }
+
+ async function deviceChecks(){
+  const rows=[],ua=navigator.userAgent||'unknown',platform=navigator.userAgentData?.platform||navigator.platform||'unknown';
+  const width=window.innerWidth,height=window.innerHeight,dpr=window.devicePixelRatio||1;
+  const touch=Number(navigator.maxTouchPoints)||0,coarse=matchMedia('(pointer:coarse)').matches;
+  const profileMap={Desktop:{width:1440,touch:false},Tablet:{width:768,touch:true},Mobile:{width:390,touch:true}};
+  const expectation=profileMap[profileName];
+  const viewportOk=width>0&&height>0&&(!expectation||Math.abs(width-expectation.width)<=2);
+  add(rows,'ブラウザー／端末情報', 'pass',
+   'profile='+profileName+' / platform='+platform+' / viewport='+width+'x'+height+' / DPR='+dpr+
+   ' / touchPoints='+touch+' / coarsePointer='+coarse+' / UA='+ua);
+  add(rows,'viewport・端末エミュレーション',viewportOk?'pass':'fail',
+   'expectedWidth='+(expectation?.width||'not specified')+' / actual='+width+
+   ' / expectedTouch='+(expectation?expectation.touch:'not specified')+' / actualTouch='+(touch>0||coarse));
+  add(rows,'レスポンシブページ横はみ出し',
+   document.documentElement.scrollWidth<=document.documentElement.clientWidth+2?'pass':'fail',
+   'scrollWidth='+document.documentElement.scrollWidth+' / clientWidth='+document.documentElement.clientWidth);
+  const localKey='tme-v0119-local-probe-'+Math.random().toString(36).slice(2);
+  try{localStorage.setItem(localKey,'ok');const ok=localStorage.getItem(localKey)==='ok';localStorage.removeItem(localKey);add(rows,'localStorage一時保存・削除',ok?'pass':'fail','round-trip='+ok);}
+  catch(error){add(rows,'localStorage一時保存・削除','fail',error?.message||String(error));}
+  try{
+   const idb=await checkIndexedDB();
+   add(rows,'IndexedDB一時DB保存・再読込・削除',idb.ok?'pass':'fail',idb.detail);
+  }catch(error){add(rows,'IndexedDB一時DB保存・再読込・削除','fail',error?.message||String(error));}
+  if(navigator.storage?.estimate){
+   try{
+    const estimate=await navigator.storage.estimate();
+    const quota=Number(estimate.quota)||0,usage=Number(estimate.usage)||0;
+    add(rows,'StorageManager容量照会','pass','usage='+usage+' / quota='+quota+' / usageRatio='+(quota?(usage/quota*100).toFixed(2)+'%':'unknown'));
+   }catch(error){add(rows,'StorageManager容量照会','skip',error?.message||String(error));}
+  }else add(rows,'StorageManager容量照会','skip','navigator.storage.estimate()非対応');
+  if(navigator.storage?.persisted){
+   try{const persisted=await navigator.storage.persisted();add(rows,'永続ストレージ状態の照会','pass','persisted='+persisted+'（要求・設定変更は行っていません）');}
+   catch(error){add(rows,'永続ストレージ状態の照会','skip',error?.message||String(error));}
+  }else add(rows,'永続ストレージ状態の照会','skip','navigator.storage.persisted()非対応');
+  add(rows,'File／Blob読み込みAPI',typeof Blob!=='undefined'&&typeof File!=='undefined'&&typeof Blob.prototype.arrayBuffer==='function'?'pass':'fail',
+   'Blob='+typeof Blob+' / File='+typeof File+' / Blob.arrayBuffer='+(typeof Blob!=='undefined'&&typeof Blob.prototype.arrayBuffer));
+  const audio=await checkAudio();
+  add(rows,'Web Audio WAVの生成・再デコード',audio.state,audio.detail);
+  add(rows,'Crypto SHA-256 API',crypto?.subtle?.digest?'pass':'skip',
+   crypto?.subtle?.digest?'利用可能':'secure contextでない等の理由でcrypto.subtle非対応');
+  add(rows,'MIDI入出力の実装確認','pass',
+   'MIDIファイルの実読込・書出しはV0.0.118のMusic Studioテストで確認。Web MIDIデバイス接続は別試験。');
+  return rows;
+ }
+
+ async function filePreflight(file){
+  const rows=[];
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const ext=file.name.toLowerCase().split('.').pop();
+  if(ext==='json'){
+   let project;
+   try{project=JSON.parse(new TextDecoder().decode(bytes));}
+   catch(error){return [{name:'実旧JSONの事前構造確認',state:'fail',detail:error?.message||String(error)}];}
+   const valid=!!project&&typeof project==='object'&&!Array.isArray(project)&&
+    !!project.id&&!!project.projectSettings&&Array.isArray(project.elements);
+   add(rows,'実旧JSONの事前構造確認',valid?'pass':'fail',
+    'schemaVersion='+(project?.schemaVersion||'(missing)')+' / elements='+(project?.elements?.length??'invalid')+
+    ' / assets='+(project?.assets?.length??0)+' / originalBytes='+bytes.length);
+  }else{
+   const signature=bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b;
+   add(rows,'実旧.tveprojのZIPシグネチャ',signature?'pass':'fail',
+    'PK signature='+signature+' / bytes='+bytes.length+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
+  }
+  if(crypto?.subtle?.digest){
+   const digest=await crypto.subtle.digest('SHA-256',bytes);
+   add(rows,'実旧ファイルのSHA-256記録','pass',bytesToHex(new Uint8Array(digest)));
+  }else add(rows,'実旧ファイルのSHA-256記録','skip','crypto.subtle非対応。内容は送信していません。');
+  return rows;
+ }
+
+ async function transferFileToLegacySuite(file){
+  if(!file)return {ok:true,detail:'実旧ファイル未選択'};
+  const v118=suite.contentWindow,legacyFrame=v118.document.getElementById('suite');
+  const input=legacyFrame?.contentDocument?.getElementById('legacyFile');
+  if(!input)throw new Error('V0.0.117の実ファイル入力欄が見つかりません');
+  const transfer=new DataTransfer();
+  transfer.items.add(file);
+  input.files=transfer.files;
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+  if(input.files?.[0]?.name!==file.name)throw new Error('実ファイルをV0.0.117テストへ受け渡せません');
+  return {ok:true,detail:'file='+file.name+' / bytes='+file.size};
+ }
+
+ runButton.addEventListener('click',async()=>{
+  if(running||!ready)return;
+  running=true;runButton.disabled=true;summary.textContent='';status.textContent='端末・ストレージ診断を実行しています…';
+  const allRows=[];
+  try{
+   const file=fileInput.files?.[0]||null;
+   allRows.push(...await deviceChecks());
+   if(file)allRows.push(...await filePreflight(file));
+   else add(allRows,'実旧プロジェクトファイル','skip','未選択。旧形式の合成fixtureテストは引き続き実行します。');
+   const transfer=await transferFileToLegacySuite(file);
+   add(allRows,'V0.0.117実ファイル検査への受け渡し',transfer.ok?'pass':'fail',transfer.detail);
+   status.textContent='V0.0.118／V0.0.117プロジェクト回帰試験を実行しています…';
+   const v118Doc=suite.contentDocument;
+   v118Doc.getElementById('run').click();
+   const done=await waitFor(()=>{
+    const message=v118Doc.getElementById('status')?.textContent||'';
+    return message.includes('テストが終了しました')||message.includes('テストランナーが異常終了しました');
+   },360000);
+   if(!done)throw new Error('V0.0.118 suite timed out after 360 seconds');
+   const result=suite.contentWindow.__V0118_RESULT__;
+   if(!result?.rows?.length)throw new Error('V0.0.118 result payload is missing');
+   allRows.push(...result.rows.map(row=>({...row,name:'V0.0.118 / '+row.name})));
+   render(allRows);
+   const fail=allRows.filter(x=>x.state==='fail').length;
+   status.textContent=fail?'テスト終了。FAIL項目があります。':'テスト終了。FAILはありません。';
+  }catch(error){
+   add(allRows,'V0.0.119ランナー','fail',error?.stack||error?.message||String(error));
+   render(allRows);status.textContent='テストランナーが異常終了しました。';
+  }finally{running=false;runButton.disabled=false}
+ });
+ window.__V0119_READY__=true;
+})();
+</script>
+</body>
+</html>
