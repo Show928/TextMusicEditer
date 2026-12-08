@@ -15,9 +15,14 @@ TextMusicEditerの設計、最適化、変更履歴、検証結果はこのフ�
 - [V0.0.114 旧タイムライン・メディア資源寿命の整理](進捗_V0.0.114.md)
 - [V0.0.115 旧プロジェクトデータ／タイムライン履歴の互換整理](進捗_V0.0.115.md)
 - [V0.0.116 旧プロジェクトのブラウザー回帰試験基盤](進捗_V0.0.116.md)
+- [V0.0.117 実素材Blob・旧形式・マルチビューポート回帰](進捗_V0.0.117.md)
 - [V0.0.106 ファイルサイズ監査](ファイルサイズ監査_V0.0.106.md)
 - [GitHub同期・更新ルール](GitHub同期メモ.md)
 
-ブラウザー回帰ランナー：[tests/v0.0.116-regression.html](../tests/v0.0.116-regression.html)
+ブラウザー回帰ランナー：[tests/v0.0.117-regression.html](../tests/v0.0.117-regression.html)
+
+Playwright／Chromiumランナー：[tests/v0.0.117-regression.mjs](../tests/v0.0.117-regression.mjs)
+
+GitHub Actions：[V0.0.117 Multi-Viewport Browser Regression](../.github/workflows/v0.0.117-browser-regression.yml)
 
 運用ルール：アプリ本体はリポジトリ直下のindex.htmlを正本とし、Markdown文書はすべてこのフォルダー内に置く。
