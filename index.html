@@ -93,10 +93,11 @@
  };
 })();
 </script>
-<title>TextMusicEditer V0.0.108</title>
+<title>TextMusicEditer V0.0.109</title>
 <!-- V0.0.100: indexed project-asset links are diffed; unchanged links are not rewritten. -->
 <!-- V0.0.101: piano-roll undo/redo stores reversible single-note change records. -->
 <!-- V0.0.108: prioritize Yu Gothic UI on Windows and Noto Sans CJK JP on Android; MS Gothic is last fallback. -->
+<!-- V0.0.109: keep legacy editor event handling out of the Music Studio runtime. -->
 <style>
 
 
@@ -15865,9 +15866,10 @@ importProjectPackage=async function(file){
 $('#insertSourceClip').disabled=true;
 setApplicationView('hub');
 populatePreviewTransportSettings();
-attachEvents();
+// Preserve the cross-app range indicator without registering the hidden legacy editor's handlers.
+document.addEventListener('input',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.matches('input[type="range"]'))syncStyledRangeProgress(input)});syncStyledRangeProgressIn(document);
 changeTheme(state.theme);
-$('#hubThemeBtn').addEventListener('click',()=>{changeTheme(state.theme==='dark'?'light':'dark',{persistPreference:true});drawBoth()});
+$('#hubThemeBtn').addEventListener('click',()=>{changeTheme(state.theme==='dark'?'light':'dark',{persistPreference:true})});
 $('#hubSoftwareSettingsBtn').addEventListener('click',async()=>{await renderSoftwareSettings();openModal('softwareSettingsModal')});
 $('#openProjectHubBtn').addEventListener('click',async()=>{if(document.body.dataset.appView!=='editor'||editorNavigationLock)return;editorNavigationLock=true;try{if(!await flushCurrentProjectSave()){showProjectSaveRecovery('プロジェクト管理画面へ戻る前に保存できませんでした。データを保護するため、画面移動を停止しました。');return}await runProjectAccordionTransition(()=>{projectRepositoryUseDefaultOnNextEntry=true;setApplicationView('hub');switchHubTab('projects',{animate:false,refresh:true})})}finally{editorNavigationLock=false}});
 $('#hubCreateProjectBtn').addEventListener('click',createNewProject);$('#newProjectForm').addEventListener('submit',submitNewProject);$('#newProjectPreset').addEventListener('change',()=>{if($('#newProjectPreset').value!=='custom')applyNewProjectPreset();syncNewProjectCanvasSummary()});['newProjectWidth','newProjectHeight','newProjectFps'].forEach(id=>$('#'+id).addEventListener('input',()=>{$('#newProjectPreset').value='custom';syncNewProjectCanvasSummary()}));
@@ -16379,7 +16381,7 @@ $('#musicShellSettingsBtn').addEventListener('click',async()=>{
  openModal('softwareSettingsModal');
 });
 
-attachStartupRecoveryEvents();initializeProjectManager();stage7SyncSeekStepControls();const syncPlaybackUIFromLifecycle=event=>{try{syncPlaybackUI()}catch(error){OperationDiagnostics.error('playback-ui-lifecycle',error,{phase:event?.type||'lifecycle'})}};window.addEventListener('pageshow',syncPlaybackUIFromLifecycle);document.addEventListener('visibilitychange',syncPlaybackUIFromLifecycle);window.addEventListener('storage',e=>{if(e.key===THEME_KEY&&(e.newValue==='dark'||e.newValue==='light')){changeTheme(e.newValue);drawBoth()}if(e.key===SOFTWARE_PREFS_KEY){restoreSoftwarePreferences();window.TextVideoEditerSelectManager?.configure(softwareSelectUiPreferences);window.TextVideoEditerSelectManager?.configureMotion?.(softwareSelectMotionPreferences);const motionToggle=$('#appMotionEnabled');if(motionToggle)motionToggle.checked=MotionManager.enabled;const search=$('#selectSearchMode'),focus=$('#selectFocusMode'),selectMotionMode=$('#selectMotionMode'),selectMotionSpeed=$('#selectMotionSpeed');if(search)search.value=softwareSelectUiPreferences.searchMode;if(focus)focus.value=softwareSelectUiPreferences.focusMode;if(selectMotionMode)selectMotionMode.value=softwareSelectMotionPreferences.mode;if(selectMotionSpeed){selectMotionSpeed.value=String(softwareSelectMotionPreferences.speed);selectMotionSpeed.disabled=softwareSelectMotionPreferences.mode==='off';const label=$('#selectMotionSpeedLabel');if(label)label.textContent=softwareSelectMotionPreferences.speed.toFixed(1)+'×'}applyPanelResizeMode(state.panelResizeMode);applyPreviewTransportButtons();updateModeGliderDuration();updateCutPaneNavDuration()}});
+attachStartupRecoveryEvents();initializeProjectManager();stage7SyncSeekStepControls();const syncPlaybackUIFromLifecycle=event=>{try{syncPlaybackUI()}catch(error){OperationDiagnostics.error('playback-ui-lifecycle',error,{phase:event?.type||'lifecycle'})}};window.addEventListener('pageshow',syncPlaybackUIFromLifecycle);document.addEventListener('visibilitychange',syncPlaybackUIFromLifecycle);window.addEventListener('storage',e=>{if(e.key===THEME_KEY&&(e.newValue==='dark'||e.newValue==='light')){changeTheme(e.newValue)}if(e.key===SOFTWARE_PREFS_KEY){restoreSoftwarePreferences();window.TextVideoEditerSelectManager?.configure(softwareSelectUiPreferences);window.TextVideoEditerSelectManager?.configureMotion?.(softwareSelectMotionPreferences);const motionToggle=$('#appMotionEnabled');if(motionToggle)motionToggle.checked=MotionManager.enabled;const search=$('#selectSearchMode'),focus=$('#selectFocusMode'),selectMotionMode=$('#selectMotionMode'),selectMotionSpeed=$('#selectMotionSpeed');if(search)search.value=softwareSelectUiPreferences.searchMode;if(focus)focus.value=softwareSelectUiPreferences.focusMode;if(selectMotionMode)selectMotionMode.value=softwareSelectMotionPreferences.mode;if(selectMotionSpeed){selectMotionSpeed.value=String(softwareSelectMotionPreferences.speed);selectMotionSpeed.disabled=softwareSelectMotionPreferences.mode==='off';const label=$('#selectMotionSpeedLabel');if(label)label.textContent=softwareSelectMotionPreferences.speed.toFixed(1)+'×'}applyPanelResizeMode(state.panelResizeMode);applyPreviewTransportButtons();updateModeGliderDuration();updateCutPaneNavDuration()}});
 
 /* Stage 7 diagnostics are read-only; UI and project data remain owned by the editor. */
 window.TextVideoEditerPlaybackIntegration=Object.freeze({
