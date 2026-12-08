@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>V0.0.116 ブラウザー回帰テスト</title>
+<title>V0.0.117 旧プロジェクト互換回帰テスト</title>
 <style>
 :root{color-scheme:dark;background:#171817;color:#e7e5df;font:15px/1.65 system-ui,-apple-system,"Yu Gothic UI","Noto Sans JP",sans-serif}
 *{box-sizing:border-box}
@@ -16,38 +16,46 @@ button{border:1px solid #a88b4a;border-radius:7px;background:#a88b4a;color:#1718
 button:disabled{opacity:.5;cursor:wait}
 input[type=file]{max-width:100%;margin:8px 0}
 table{width:100%;border-collapse:collapse;margin-top:14px}
-th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #41433d;vertical-align:top;overflow-wrap:anywhere}
 th{color:#c8c5bb;font-weight:600}
 .status{font-weight:700;white-space:nowrap}
 .pass{color:#9fc69a}.fail{color:#e59c8e}.skip{color:#d2b875}
 #summary{font-weight:700;margin-top:14px}
-iframe{position:fixed;left:-12000px;top:0;width:1280px;height:900px;border:0;opacity:0;pointer-events:none}
+iframe{position:fixed;left:-12000px;top:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none}
 code{color:#e4c98c}
+@media(max-width:520px){body{padding:16px 12px 36px}.panel{padding:12px}table{font-size:12px}th,td{padding:7px 5px}}
 </style>
 </head>
 <body>
-<h1>V0.0.116 — ブラウザー回帰テスト</h1>
-<p>アプリ本体の回帰専用テスト接続を通じて、IndexedDB・旧形式変換・パッケージ入出力・保存／再読込・Undo/Redoを検証します。作成した一時レコードは終了時に削除します。</p>
+<h1>V0.0.117 — 旧プロジェクト互換回帰テスト</h1>
+<p>実素材Blobを含むパッケージ、古いプロジェクトJSONの移行、旧形式バックアップ復元を検証します。PC／タブレット／モバイルの各ビューポートで同じテストを実行します。</p>
 <section class="panel">
- <strong>旧プロジェクト実ファイル（任意）</strong>
- <p>所有している旧形式の <code>.tveproj</code> を選ぶと、ZIP構造・manifest・素材CRC・保存・V2変換を検査します。元ファイルは変更せず、一時コピーだけを保存・検証後に削除します。</p>
- <input id="legacyFile" type="file" accept=".tveproj,application/octet-stream">
+ <strong>実プロジェクトファイル（任意）</strong>
+ <p>旧形式の <code>.tveproj</code> またはプロジェクトJSON <code>.json</code> を選択できます。パッケージの素材Blobは読み込み後に新しい一時IDへ割り当て、素材ライブラリとプロジェクト参照まで確認します。元ファイルは変更しません。</p>
+ <input id="legacyFile" type="file" accept=".tveproj,.json,application/json,application/octet-stream">
  <br><button id="run" disabled>回帰テストを実行</button>
  <p id="status">アプリを読み込んでいます…</p>
  <div id="summary"></div>
  <table><thead><tr><th>結果</th><th>検証項目</th><th>詳細</th></tr></thead><tbody id="results"><tr><td colspan="3">テスト開始前です。</td></tr></tbody></table>
 </section>
-<iframe id="app" title="回帰テスト対象アプリ" src="../index.html?regression=v0.0.116"></iframe>
+<iframe id="app" title="回帰テスト対象アプリ" src="../index.html?regression=v0.0.117"></iframe>
 
 <script type="text/plain" id="injected">
-window.__V0116_TEST_PROMISE__ = (async function(){
+window.__V0117_TEST_PROMISE__ = (async function(){
  const rows=[];
  const add=(name,ok,detail)=>rows.push({name:name,state:ok?'pass':'fail',detail:String(detail||'')});
  const skip=(name,detail)=>rows.push({name:name,state:'skip',detail:String(detail||'')});
- const testIds=[];
- const api=window.__V0116Regression;
+ const projectIds=[];
+ const api=window.__V0117Regression;
  try{
   if(!api)throw new Error('回帰専用APIが有効になっていません');
+  const runtime=api.getRuntimeInfo();
+  const expectedWidth=Number(window.parent.__V0117_EXPECTED_WIDTH__||0);
+  const viewportOk=expectedWidth>0&&Math.abs(runtime.viewportWidth-expectedWidth)<=2;
+  add('PC／タブレット／モバイルのviewport',viewportOk,
+   'width='+runtime.viewportWidth+' / expected='+expectedWidth+' / dpr='+runtime.devicePixelRatio+
+   ' / coarse='+runtime.coarsePointer+' / touch='+runtime.maxTouchPoints);
+
   const engines=api.getEngineResults();
   const checkEngine=(name,result)=>add(name,!!result&&result.passed===result.total&&result.total>0,
    result?result.passed+'/'+result.total+' checks':'engine API missing');
@@ -56,92 +64,116 @@ window.__V0116_TEST_PROMISE__ = (async function(){
   checkEngine('TimelineEngine selfTest',engines.timeline);
 
   const db=await api.getDatabaseInfo();
-  const required=['projects','projectDocuments','projectAssetLinks','autosaves','projectDocumentsV2','projectMigrationBackups'];
-  add('アプリIndexedDBを開く',db.ok,'version '+db.version);
-  add('既存プロジェクト保存ストア',db.ok&&required.every(name=>db.stores.includes(name)),
-   db.stores.join(', '));
+  const required=['projects','projectDocuments','projectAssetLinks','autosaves','projectDocumentsV2','projectMigrationBackups','assetLibrary','blobs'];
+  add('IndexedDB起動・必要ストア',db.ok&&required.every(name=>db.stores.includes(name)),
+   'version='+db.version+' / stores='+db.stores.filter(name=>required.includes(name)).join(', '));
 
-  const project=api.createLegacyFixture();
-  testIds.push(project.id);
+  const legacyVariants=api.testLegacyMigrations();
+  add('schemaVersion欠落・assets欠落の旧JSON移行',
+   legacyVariants.noVersion.ok&&legacyVariants.noVersion.assetsDefaulted&&legacyVariants.noVersion.fps==='30/1',
+   'source='+legacyVariants.noVersion.sourceSchemaVersion+' / assetsDefaulted='+legacyVariants.noVersion.assetsDefaulted+
+   ' / fps='+legacyVariants.noVersion.fps);
+  add('旧v0.9.0・29.97fpsデータ移行',
+   legacyVariants.oldVersion.ok&&legacyVariants.oldVersion.sourceSchemaVersion==='0.9.0'&&legacyVariants.oldVersion.fps==='30000/1001',
+   'source='+legacyVariants.oldVersion.sourceSchemaVersion+' / fps='+legacyVariants.oldVersion.fps);
+
+  const fixture=await api.createAssetFixture();
+  const project=fixture.project;
+  projectIds.push(project.id);
   const saved=await api.saveProject(project);
-  add('旧形式プロジェクトをIndexedDBへ保存',saved,'projectId='+project.id);
-  let reread=saved?await api.getProjectDocument(project.id):null;
-  add('プロジェクト文書を再読込',!!reread&&reread.name===project.name&&reread.projectSettings.fps===29.97,
-   reread?'name / fps / legacy element restored':'saved document not found');
+  let stored=saved?await api.getProjectDocument(project.id):null;
+  add('実素材Blob付き旧プロジェクト保存・再読込',
+   !!stored&&stored.assets.length===1&&stored.assets[0].id===fixture.assetId&&stored.elements[0].assetId===fixture.assetId,
+   'saved='+saved+' / assets='+((stored&&stored.assets)||[]).length+' / blobBytes='+fixture.blobSize);
 
   let frame=null;
   try{
-   if(!reread)throw new Error('保存済みの旧形式文書がありません');
-   frame=api.createFrameDocument(reread);
-   add('旧データからV2フレーム形式へ変換',frame.valid,
-    frame.valid?'V2 frame document validated':'validation: '+frame.errors.join(' / '));
-  }catch(error){add('旧データからV2フレーム形式へ変換',false,error&&error.message)}
+   frame=api.createFrameDocument(stored||project);
+   add('素材参照付き旧プロジェクトのV2変換',frame.valid,
+    frame.valid?'frame document validated':'validation='+frame.errors.join(' / '));
+  }catch(error){add('素材参照付き旧プロジェクトのV2変換',false,error&&error.message)}
 
   try{
-   if(!reread)throw new Error('保存済みプロジェクトがありません');
-   const v2=await api.persistV2(reread);
-   add('V2シャドウと旧形式バックアップ',v2.hasV2&&v2.hasLegacyBackup,
-    'v2='+v2.hasV2+' / legacyBackup='+v2.hasLegacyBackup+' / status='+(v2.status?.status||'unknown'));
-  }catch(error){add('V2シャドウと旧形式バックアップ',false,error&&error.message)}
+   const v2=await api.persistV2(stored||project);
+   add('V2シャドウ＋旧形式バックアップ',v2.hasV2&&v2.hasLegacyBackup&&v2.status.status==='current',
+    'v2='+v2.hasV2+' / backup='+v2.hasLegacyBackup+' / status='+v2.status.status);
+   const restored=await api.restoreLegacyBackup(project.id);
+   add('旧形式バックアップからの復元',restored.ok,
+    'original='+restored.originalName+' / restored='+restored.rereadName);
+   stored=await api.getProjectDocument(project.id);
+  }catch(error){add('V2保存・旧形式バックアップ復元',false,error&&error.message)}
 
-  let importedId='';
+  let packageResult=null;
   try{
-   if(!reread)throw new Error('保存済みプロジェクトがありません');
-   const packaged=await api.packageRoundTrip(reread);
-   importedId=packaged.id||'';
-   if(importedId)testIds.push(importedId);
-   add('.tveproj ZIP書き出し／再読込',packaged.zipValid,
-    'manifest + CRC validated; '+packaged.archiveBytes+' bytes');
-   add('.tveprojインポートと保存',packaged.imported&&packaged.documentValid,
-    'imported='+packaged.imported+' / document='+packaged.documentValid+' / id='+(importedId||'not found'));
+   packageResult=await api.packageRoundTrip(stored||project);
+   if(packageResult.id)projectIds.push(packageResult.id);
+   add('.tveproj ZIP・manifest・素材CRC検証',packageResult.zipValid,
+    'archive='+packageResult.archiveBytes+' bytes / assets='+packageResult.sourceAssetCount);
+   add('破損した素材BlobのCRC拒否',packageResult.crcRejected,
+    packageResult.crcRejected?packageResult.corruptDetail:'corrupted package was accepted');
+   add('.tveprojインポート・新IDへの素材再割当',
+    packageResult.imported&&packageResult.documentValid&&packageResult.referencesRemapped,
+    'imported='+packageResult.imported+' / document='+packageResult.documentValid+
+    ' / assetRefsRemapped='+packageResult.referencesRemapped);
+   const assetPass=packageResult.importedAssetResults.length===packageResult.sourceAssetCount&&
+    packageResult.importedAssetResults.every(asset=>asset.ok&&asset.libraryRecord&&asset.favorite);
+   add('素材Blobの内容・サイズ・ライブラリ属性復元',assetPass,
+    packageResult.importedAssetResults.map(asset=>'id='+asset.id+' size='+asset.size+' tags='+asset.tags.join(',')).join(' ; '));
   }catch(error){
-   add('.tveproj ZIP書き出し／再読込',false,error&&error.message);
-   add('.tveprojインポートと保存',false,'package importer did not complete');
+   add('.tveproj実素材付きラウンドトリップ',false,error&&error.stack||error&&error.message);
   }
 
-  try{
-   if(!saved)throw new Error('旧形式プロジェクトの保存に失敗しました');
-   const opened=await api.openProject(project.id);
-   add('編集画面で旧プロジェクトを開く',opened.ok,'editor project id='+opened.id);
-   const snapshotHistory=api.runSnapshotUndoRedo();
-   add('編集操作をUndo／Redo',snapshotHistory.ok,
-    'edit='+snapshotHistory.afterEdit+' / undo='+snapshotHistory.afterUndo+' / redo='+snapshotHistory.afterRedo);
-   const timelineHistory=api.runTimelineUndoRedo();
-   add('タイムラインchange setのUndo／Redo',timelineHistory.ok,
-    'before='+timelineHistory.beforeFrame+' / undo='+timelineHistory.undoFrame+
-    ' / moved='+timelineHistory.afterFrame+' / redo='+timelineHistory.redoFrame);
-   const flushed=await api.flushAndRead(project.id);
-   add('Undo／Redo後の保存・再読込',flushed.ok&&flushed.name===snapshotHistory.changed,
-    'flush='+flushed.flushed+' / persisted='+flushed.name);
-   const reopened=await api.reopenProject(project.id);
-   add('保存後のプロジェクト再オープン',reopened.ok&&reopened.name===snapshotHistory.changed,
-    'reopened='+reopened.ok+' / name='+reopened.name);
-  }catch(error){add('編集画面でのUndo／Redo回帰',false,error&&error.stack||error&&error.message)}
-
-  const userFile=window.parent.__V0116_SELECTED_FILE__||null;
+  const userFile=window.parent.__V0117_SELECTED_FILE__||null;
   if(userFile){
    try{
     const bytes=await userFile.arrayBuffer();
     const localFile=new File([bytes],userFile.name,{type:userFile.type||'application/octet-stream'});
-    const legacy=await api.testLegacyProjectFile(localFile);
-    if(legacy.projectId)testIds.push(legacy.projectId);
-    add('選択した旧プロジェクト実ファイル',legacy.saved&&legacy.readBack&&legacy.migrationValid,
-     legacy.fileName+' / assets='+legacy.assetCount+' / elements='+legacy.elementCount+
-     ' / migrated='+legacy.migrationValid+' / validation='+legacy.validationErrors.join(' / '));
-   }catch(error){add('選択した旧プロジェクト実ファイル',false,error&&error.message)}
+    const actual=await api.testLegacyProjectFile(localFile);
+    if(actual.projectId)projectIds.push(actual.projectId);
+    if(actual.sourceFormat==='legacy-json'){
+     add('実旧プロジェクトJSONの保存・移行',actual.saved&&actual.readBack&&actual.migrationValid,
+      'file='+actual.fileName+' / schema='+actual.sourceSchemaVersion+' / assets='+actual.assetCount+
+      ' / external blobs required='+actual.externalAssetsRequired);
+    }else{
+     const assetsOk=actual.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
+     add('実旧 .tveprojのインポート・素材Blob復元',
+      actual.imported&&actual.readBack&&actual.migrationValid&&assetsOk&&actual.referencesValid,
+      'file='+actual.fileName+' / assets='+actual.assetResults.length+' / blobs='+assetsOk+
+      ' / refs='+actual.referencesValid+' / migrated='+actual.migrationValid);
+    }
+   }catch(error){add('実旧プロジェクトファイル検査',false,error&&error.stack||error&&error.message)}
   }else{
-   skip('実旧プロジェクトファイルによる確認','未選択のため実データ検査は未実施');
+   skip('ユーザー所有の実旧ファイル', 'ファイル未選択。合成fixtureでの実素材Blob・旧JSON形式の検証は実施済み。');
   }
+
+  try{
+   const opened=await api.openProject(project.id);
+   add('素材参照付きプロジェクトを編集状態へロード',opened.ok,'id='+opened.id);
+   const snapshotHistory=api.runSnapshotUndoRedo();
+   add('スナップショットUndo／Redo',snapshotHistory.ok,
+    'edit='+snapshotHistory.afterEdit+' / undo='+snapshotHistory.afterUndo+' / redo='+snapshotHistory.afterRedo);
+   const timelineHistory=api.runTimelineUndoRedo();
+   add('Timeline change set Undo／Redo',timelineHistory.ok,
+    'before='+timelineHistory.beforeFrame+' / undo='+timelineHistory.undoFrame+
+    ' / moved='+timelineHistory.afterFrame+' / redo='+timelineHistory.redoFrame);
+   const flushed=await api.flushAndRead(project.id);
+   add('Undo／Redo後のIndexedDB保存・再読込',flushed.ok&&flushed.name===snapshotHistory.changed,
+    'flush='+flushed.flushed+' / persisted='+flushed.name);
+   const reopened=await api.reopenProject(project.id);
+   add('保存データからの再オープン',reopened.ok&&reopened.name===snapshotHistory.changed,
+    'reopened='+reopened.ok+' / name='+reopened.name);
+  }catch(error){add('編集・Undo/Redo・再オープン',false,error&&error.stack||error&&error.message)}
  }catch(error){
   add('回帰テスト実行',false,error&&error.stack||error&&error.message||error);
  }finally{
   try{
    if(api){
-    const cleanup=await api.cleanup(testIds);
-    add('一時テストデータの後片付け',cleanup.ok,
-     'removed='+cleanup.removed+' / remaining='+cleanup.remaining);
-   }else add('一時テストデータの後片付け',false,'regression API unavailable');
-  }catch(error){add('一時テストデータの後片付け',false,error&&error.message)}
+    const cleanup=await api.cleanup(projectIds);
+    add('一時プロジェクト・素材Blob・ライブラリの後片付け',cleanup.ok,
+     'projects='+cleanup.removedProjects+' / projectRemaining='+cleanup.remainingProjects+
+     ' / assets='+cleanup.removedAssets+' / assetRemaining='+cleanup.remainingAssets);
+   }else add('一時データの後片付け',false,'regression API unavailable');
+  }catch(error){add('一時データの後片付け',false,error&&error.message)}
  }
  return rows;
 })();
@@ -164,7 +196,7 @@ window.__V0116_TEST_PROMISE__ = (async function(){
    try{
     const win=frame.contentWindow;
     if(win&&win.document&&win.document.getElementById('hubProjectsView')
-      &&win.__V0116Regression
+      &&win.__V0117Regression
       &&win.TextVideoEditerFrameEngine&&win.TextVideoEditerFrameEngine.selfTest
       &&win.TextVideoEditerProjectDataEngine&&win.TextVideoEditerProjectDataEngine.selfTest
       &&win.TextVideoEditerTimelineEngine&&win.TextVideoEditerTimelineEngine.selfTest){
@@ -196,14 +228,15 @@ window.__V0116_TEST_PROMISE__ = (async function(){
  async function runTests(){
   if(running||!ready)return;
   running=true;runButton.disabled=true;status.textContent='テストを実行しています…';summary.textContent='';
-  window.__V0116_SELECTED_FILE__=fileInput.files&&fileInput.files[0]||null;
+  window.__V0117_SELECTED_FILE__=fileInput.files&&fileInput.files[0]||null;
+  window.__V0117_EXPECTED_WIDTH__=window.innerWidth;
   const win=frame.contentWindow;
   const script=win.document.createElement('script');
   script.textContent=document.getElementById('injected').textContent;
   win.document.head.append(script);
   try{
-   const timeout=wait(120000).then(()=>{throw new Error('テストが120秒以内に完了しませんでした')});
-   const rows=await Promise.race([win.__V0116_TEST_PROMISE__,timeout]);
+   const timeout=wait(150000).then(()=>{throw new Error('テストが150秒以内に完了しませんでした')});
+   const rows=await Promise.race([win.__V0117_TEST_PROMISE__,timeout]);
    render(rows);status.textContent='テストが終了しました。FAIL項目とSKIP項目を確認してください。';
   }catch(error){
    render([{name:'テストランナー',state:'fail',detail:error&&error.message||String(error)}]);
