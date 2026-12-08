@@ -15659,6 +15659,181 @@ const scheduleRepositoryInventory = () => {
 if (document.readyState === 'complete') scheduleRepositoryInventory();
 else window.addEventListener('load', scheduleRepositoryInventory, { once: true });
 
+
+/* V0.0.116 regression bridge: available only inside the explicit test URL. */
+if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.116') {
+ const v0116OwnedProjectIds = new Set();
+ const v0116Owns = id => v0116OwnedProjectIds.has(String(id));
+ const v0116RequireOwned = id => {
+  const key=String(id||'');
+  if(!v0116Owns(key))throw new Error('回帰テストが作成したプロジェクト以外は操作できません');
+  return key;
+ };
+ window.__V0116Regression = Object.freeze({
+  getEngineResults(){
+   return {
+    frame:window.TextVideoEditerFrameEngine?.selfTest?.()||null,
+    project:window.TextVideoEditerProjectDataEngine?.selfTest?.()||null,
+    timeline:window.TextVideoEditerTimelineEngine?.selfTest?.()||null
+   };
+  },
+  async getDatabaseInfo(){
+   const db=await openDB();
+   return db?{ok:true,version:db.version,stores:[...db.objectStoreNames]}:{ok:false,version:0,stores:[]};
+  },
+  createLegacyFixture(){
+   const project=clone(sampleProject());
+   project.id=uid('v0116');
+   project.name='V0.0.116 browser regression';
+   project.schemaVersion='1.0.0';
+   project.assets=[];
+   project.projectSettings={...(project.projectSettings||{}),fps:29.97};
+   project.elements=[{
+    id:uid('v0116_clip'),type:'text',role:'subtitle',name:'Regression title',
+    content:'Legacy project test fixture',
+    timing:{timelineStart:1.5,duration:3},
+    transform:{x:120,y:820,width:960,height:120,rotation:0,opacity:1,zIndex:1},
+    style:{fontSize:48,color:'#ffffff',backgroundColor:'transparent'},
+    effects:{cutEdit:[],effectEdit:[]},metadata:{regressionFixture:true}
+   }];
+   project.editorState={...(project.editorState||{}),currentTime:2.25,selectedId:project.elements[0].id};
+   return project;
+  },
+  async saveProject(project){
+   if(!project||!/^v0116_/.test(String(project.id||'')))throw new Error('一時テスト用のプロジェクトIDが必要です');
+   const ok=await writeProjectRecord(project);
+   if(ok)v0116OwnedProjectIds.add(String(project.id));
+   return ok;
+  },
+  async listProjectRecords(){
+   return (await getProjectRecords()).map(row=>({id:String(row.id),name:String(row.name||'')}));
+  },
+  async getProjectDocument(id){
+   v0116RequireOwned(id);
+   const project=await getProjectDocument(String(id));
+   return project?clone(project):null;
+  },
+  createFrameDocument(project){
+   const frameData=stage7CreateFrameDocument(project);
+   const validation=window.TextVideoEditerTimelineEngine?.validate?.(frameData);
+   return {valid:!!validation?.valid,errors:validation?.errors||[],data:clone(frameData)};
+  },
+  async persistV2(project){
+   v0116RequireOwned(project?.id);
+   ProjectDataEngine.queuePersist(project,true);
+   await ProjectDataEngine.flush(project.id);
+   const [v2,backup]=await Promise.all([
+    ProjectDataEngine.getV2(project.id),
+    ProjectDataEngine.getOriginalBackup(project.id)
+   ]);
+   return {hasV2:!!v2,hasLegacyBackup:!!backup,status:await ProjectDataEngine.getStatus(project.id)};
+  },
+  async packageRoundTrip(project){
+   v0116RequireOwned(project?.id);
+   const packageProject=clone(project);
+   packageProject.id='v0116-package-fixture';
+   packageProject.name='V0.0.116 package fixture '+uid('pkg');
+   packageProject.assets=[];
+   const manifest={format:'TextVideoEditer.ProjectPackage',packageVersion:1,appVersion:'1.0',
+    exportedAt:new Date().toISOString(),project:packageProject,assets:[]};
+   const archive=await createStoreZip([{name:'manifest.json',blob:new Blob([JSON.stringify(manifest)],{type:'application/json'})}]);
+   const parsed=await readStoreZip(archive);
+   const zipValid=parsed.manifest.project.name===packageProject.name;
+   const before=new Set((await getProjectRecords()).map(row=>String(row.id)));
+   const imported=await importProjectPackage(new File([archive],'v0116-regression.tveproj',
+    {type:'application/vnd.textvideoediter.project+zip'}));
+   const after=await getProjectRecords();
+   const created=after.find(row=>!before.has(String(row.id))&&row.name===packageProject.name+'（読み込み）');
+   const id=created?String(created.id):'';
+   if(id)v0116OwnedProjectIds.add(id);
+   const document=id?await getProjectDocument(id):null;
+   return {zipValid,imported:!!imported,id,documentValid:!!document&&document.name===packageProject.name+'（読み込み）',archiveBytes:archive.size};
+  },
+  async openProject(id){
+   v0116RequireOwned(id);
+   const project=await getProjectDocument(id);
+   if(!project)throw new Error('保存済みのテストプロジェクトが見つかりません');
+   const result=await loadProjectIntoEditor(project);
+   return {ok:result!==false&&String(state.project?.id||'')===String(id),id:String(state.project?.id||''),name:String(state.project?.name||'')};
+  },
+  runSnapshotUndoRedo(){
+   if(!state.project||!v0116Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
+   const before=String(state.project.name||''),changed=before+' / redo-check';
+   commit('V0.0.116 Undo/Redo確認',project=>{project.name=changed});
+   const afterEdit=state.project.name===changed;
+   undo();
+   const afterUndo=state.project.name===before;
+   redo();
+   const afterRedo=state.project.name===changed;
+   return {ok:afterEdit&&afterUndo&&afterRedo,afterEdit,afterUndo,afterRedo,before,changed};
+  },
+  runTimelineUndoRedo(){
+   if(!state.project||!v0116Owns(state.project.id))throw new Error('回帰テスト用プロジェクトが開かれていません');
+   const before=clone(state.project);
+   const data=stage7CreateFrameDocument(before);
+   const source=data.elements?.[0];
+   if(!source)throw new Error('テスト用タイムライン要素がありません');
+   const engine=window.TextVideoEditerTimelineEngine;
+   const moved=engine.moveElements(data,String(source.id),12,{minStartFrame:0});
+   if(!moved.changeSet?.changes?.length)throw new Error('タイムライン移動のchange setが生成されませんでした');
+   const after=stage7ApplyFrameDataToLegacy(before,moved.document,[moved.changeSet]);
+   state.project=after;
+   state.undo.push({label:'V0.0.116 Timeline Undo/Redo',before,after:clone(after),timelineChangeSets:[moved.changeSet]});
+   state.redo=[];
+   const beforeFrame=source.frameTiming.startFrame;
+   undo();
+   const undoData=stage7CreateFrameDocument(state.project);
+   const undoFrame=undoData.elements.find(element=>String(element.id)===String(source.id))?.frameTiming?.startFrame;
+   redo();
+   const redoData=stage7CreateFrameDocument(state.project);
+   const redoFrame=redoData.elements.find(element=>String(element.id)===String(source.id))?.frameTiming?.startFrame;
+   const afterFrame=moved.document.elements.find(element=>String(element.id)===String(source.id))?.frameTiming?.startFrame;
+   return {ok:undoFrame===beforeFrame&&redoFrame===afterFrame,beforeFrame,undoFrame,afterFrame,redoFrame};
+  },
+  async flushAndRead(id){
+   v0116RequireOwned(id);
+   const flushed=await flushCurrentProjectSave();
+   const stored=await getProjectDocument(id);
+   return {flushed:!!flushed,name:String(stored?.name||''),ok:!!flushed&&!!stored};
+  },
+  async reopenProject(id){
+   v0116RequireOwned(id);
+   const project=await getProjectDocument(id);
+   const result=project?await loadProjectIntoEditor(project):false;
+   return {ok:result!==false&&String(state.project?.id||'')===String(id),name:String(state.project?.name||'')};
+  },
+  async cleanup(ids){
+   if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=0}
+   await projectSaveQueue.catch(()=>null);
+   if(state.project&&v0116Owns(state.project.id)){
+    projectEditorActive=false;projectEditorDirty=false;state.project=null;state.undo=[];state.redo=[];
+   }
+   try{stage7DisposeProjectMediaResources('v0.0.116-regression-cleanup')}catch{}
+   const owned=[...new Set((ids||[]).map(String))].filter(id=>v0116Owns(id));
+   for(const id of owned){
+    try{await ProjectDataEngine.cancel(id)}catch{}
+    try{await removeProjectRecord(id)}catch{}
+   }
+   const db=await openDB();
+   if(db&&owned.length){
+    await new Promise(resolve=>{
+     try{
+      const tx=db.transaction(['projectDocumentsV2','projectMigrationBackups'],'readwrite');
+      for(const id of owned){
+       tx.objectStore('projectDocumentsV2').delete(id);
+       tx.objectStore('projectMigrationBackups').delete(id);
+      }
+      tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve;
+     }catch{resolve()}
+    });
+   }
+   const remaining=await Promise.all(owned.map(async id=>!!(await getProjectDocument(id))));
+   owned.forEach(id=>v0116OwnedProjectIds.delete(id));
+   return {ok:remaining.every(value=>!value),removed:owned.length,remaining:remaining.filter(Boolean).length};
+  }
+ });
+}
+
 })();
 </script>
 
