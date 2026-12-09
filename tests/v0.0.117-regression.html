@@ -135,9 +135,9 @@ window.__V0117_TEST_PROMISE__ = (async function(){
   const userFile=window.parent.__V0117_SELECTED_FILE__||null;
   if(userFile){
    try{
-    const bytes=await userFile.arrayBuffer();
-    const localFile=new File([bytes],userFile.name,{type:userFile.type||'application/octet-stream'});
-    const actual=await api.testLegacyProjectFile(localFile);
+    // Pass the selected File directly across the same-origin frame boundary.
+    // The regression bridge validates its Blob capabilities without an extra full-file ArrayBuffer copy.
+    const actual=await api.testLegacyProjectFile(userFile);
     if(actual.projectId)projectIds.push(actual.projectId);
     if(actual.sourceFormat==='legacy-json'){
      add('実旧プロジェクトJSONの保存・移行',actual.saved&&actual.readBack&&actual.migrationValid,
