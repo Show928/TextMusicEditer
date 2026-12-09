@@ -77,6 +77,15 @@ window.__V0117_TEST_PROMISE__ = (async function(){
    legacyVariants.oldVersion.ok&&legacyVariants.oldVersion.sourceSchemaVersion==='0.9.0'&&legacyVariants.oldVersion.fps==='30000/1001',
    'source='+legacyVariants.oldVersion.sourceSchemaVersion+' / fps='+legacyVariants.oldVersion.fps);
 
+  const legacyJsonFixture=api.createLegacyFixture();
+  const legacyJsonFile=new File([JSON.stringify(legacyJsonFixture)],'v0.0.117-legacy-fixture.json',{type:'application/json'});
+  const legacyJsonResult=await api.testLegacyProjectFile(legacyJsonFile);
+  if(legacyJsonResult.projectId)projectIds.push(legacyJsonResult.projectId);
+  add('旧JSONファイルの保存・再読込・移行・cleanup ID追跡',
+   !!legacyJsonResult.projectId&&legacyJsonResult.saved&&legacyJsonResult.readBack&&legacyJsonResult.migrationValid,
+   'projectIdTracked='+!!legacyJsonResult.projectId+' / saved='+legacyJsonResult.saved+
+   ' / readBack='+legacyJsonResult.readBack+' / migration='+legacyJsonResult.migrationValid);
+
   const fixture=await api.createAssetFixture();
   const project=fixture.project;
   projectIds.push(project.id);
