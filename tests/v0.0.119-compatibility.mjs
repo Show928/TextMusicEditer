@@ -73,6 +73,23 @@ try {
         undefined, { timeout: 180000 });
       if (legacyPath) {
         await page.locator('#legacyFile').setInputFiles(legacyPath);
+      } else {
+        // Generate a legacy JSON fixture from the app's own regression API.
+        // This exercises the visible file input and nested iframe handoff without pretending it is a user file.
+        const fixtureJson = await page.evaluate(() => {
+          const v118 = document.getElementById('suite')?.contentWindow;
+          const v117 = v118?.document?.getElementById('suite')?.contentWindow;
+          const app = v117?.document?.getElementById('app')?.contentWindow;
+          const api = app?.__V0117Regression;
+          if (!api) throw new Error('V0.0.117 regression API is not available for the synthetic JSON fixture');
+          return JSON.stringify(api.createLegacyFixture());
+        });
+        await page.locator('#legacyFile').setInputFiles({
+          name: 'ci-synthetic-legacy-project.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(fixtureJson, 'utf8')
+        });
+        await page.evaluate(() => { window.__V0119_SYNTHETIC_FILE__ = true; });
       }
       await page.locator('#run').click();
       await page.waitForFunction(() => {
@@ -81,7 +98,15 @@ try {
       }, undefined, { timeout: 420000 });
       const result = await page.evaluate(() => window.__V0119_RESULT__);
       const failed = result.rows.filter(row => row.state === 'fail');
-      const missing = required.filter(name => !result.rows.some(row => row.name === name && row.state === 'pass'));
+      const filePathRequired = legacyPath ? [] : [
+        '選択JSONの事前構造確認',
+        '選択ファイルのSHA-256記録',
+        'V0.0.117実ファイル検査への受け渡し',
+        'V0.0.118 / V0.0.117 / CI合成旧JSONファイルの保存・移行'
+      ];
+      const missing = [...required, ...filePathRequired].filter(name =>
+        !result.rows.some(row => row.name === name && row.state === 'pass')
+      );
       const ok = failed.length === 0 && missing.length === 0 && pageErrors.length === 0;
       outputs.push({
         profile: profile.name, viewport: profile.viewport, dpr: profile.deviceScaleFactor,
@@ -99,7 +124,7 @@ try {
   console.log(JSON.stringify({
     browser: 'Headless Chromium',
     scope: 'Desktop / Tablet / Mobile viewport and touch emulation; not physical devices or Safari',
-    actualLegacyFileSupplied: !!legacyPath,
+    actualLegacyFileSupplied: !!legacyPath,\n    syntheticLegacyFixtureUsed: !legacyPath,
     profiles: outputs,
     totals: outputs.reduce((acc, item) => {
       acc.pass += item.totals?.pass || 0; acc.fail += item.totals?.fail || 0; acc.skip += item.totals?.skip || 0;
