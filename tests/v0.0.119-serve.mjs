@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const host = process.env.HOST || '0.0.0.0';
+const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4174);
 const allowed = new Set([
   '/index.html',
@@ -54,13 +54,17 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, host, () => {
   console.log('V0.0.119 local device test server: http://127.0.0.1:' + port + '/');
-  console.log('Open one of these URLs on a device on the same Wi-Fi network:');
-  for (const interfaces of Object.values(networkInterfaces())) {
-    for (const item of interfaces || []) {
-      if (item.family === 'IPv4' && !item.internal) {
-        console.log('  http://' + item.address + ':' + port + '/tests/v0.0.119-compatibility.html');
+  if (host === '0.0.0.0' || host === '::') {
+    console.log('LAN URLs (accessible to devices on the same network):');
+    for (const interfaces of Object.values(networkInterfaces())) {
+      for (const item of interfaces || []) {
+        if (item.family === 'IPv4' && !item.internal) {
+          console.log('  http://' + item.address + ':' + port + '/tests/v0.0.119-compatibility.html');
+        }
       }
     }
+  } else {
+    console.log('Loopback-only binding. To allow a trusted LAN device, set HOST=0.0.0.0 explicitly.');
   }
   console.log('Only index.html and the three V0.0.117–V0.0.119 test pages are served.');
   console.log('Stop with Ctrl+C. This is HTTP; Web Crypto SHA-256 may be unavailable on remote devices.');
