@@ -124,7 +124,8 @@ try {
   console.log(JSON.stringify({
     browser: 'Headless Chromium',
     scope: 'Desktop / Tablet / Mobile viewport and touch emulation; not physical devices or Safari',
-    actualLegacyFileSupplied: !!legacyPath,\n    syntheticLegacyFixtureUsed: !legacyPath,
+    actualLegacyFileSupplied: !!legacyPath,
+    syntheticLegacyFixtureUsed: !legacyPath,
     profiles: outputs,
     totals: outputs.reduce((acc, item) => {
       acc.pass += item.totals?.pass || 0; acc.fail += item.totals?.fail || 0; acc.skip += item.totals?.skip || 0;
