@@ -32,6 +32,9 @@ jobs:
       - name: Install Playwright
         run: npm install --no-save --no-package-lock --no-audit --no-fund playwright
 
+      - name: Check Node.js syntax
+        run: node --check tests/v0.0.119-compatibility.mjs && node --check tests/v0.0.119-serve.mjs
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
