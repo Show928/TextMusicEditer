@@ -15871,13 +15871,15 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     const project=clone(source);
     project.id=uid('v0117');
     const projectId=String(project.id);
+    // Track the generated ID before persistence so cleanup can attempt deletion
+    // even if the write partially succeeds and the read-back subsequently fails.
+    v0117OwnedProjectIds.add(projectId);
     project.name=String(source.name||'legacy project')+' [V0.0.117 JSON copy]';
     let saved=false,stored=null,saveError='',readError='',migrationError='';
     try{saved=!!(await writeProjectRecord(project));}
     catch(error){saveError=String(error?.message||error);}
     try{stored=await getProjectDocument(projectId);}
     catch(error){readError=String(error?.message||error);}
-    if(saved||stored)v0117OwnedProjectIds.add(projectId);
     let validation={valid:false,errors:['read-back-failed']};
     if(stored){
      try{
@@ -15885,7 +15887,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
       validation=ProjectDataEngine.validate(migrated);
      }catch(error){migrationError=String(error?.message||error);validation={valid:false,errors:[migrationError]};}
     }
-    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId:(saved||stored)?projectId:'',saved,readBack:!!stored,
+    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId,saved,readBack:!!stored,
      migrationValid:!!validation.valid,validationErrors:validation.errors||[],
      sourceSchemaVersion:String(source.schemaVersion||'1.0.0'),assetCount:source.assets?.length||0,
      embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length,
