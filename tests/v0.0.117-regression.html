@@ -133,6 +133,7 @@ window.__V0117_TEST_PROMISE__ = (async function(){
   }
 
   const userFile=window.parent.__V0117_SELECTED_FILE__||null;
+  const syntheticFile=window.parent.__V0117_IS_SYNTHETIC_FILE__===true;
   if(userFile){
    try{
     // Re-wrap the selected File as a Blob part in the app frame's realm.
@@ -141,9 +142,10 @@ window.__V0117_TEST_PROMISE__ = (async function(){
     const actual=await api.testLegacyProjectFile(localFile);
     if(actual.projectId)projectIds.push(actual.projectId);
     if(actual.sourceFormat==='legacy-json'){
-     add('実旧プロジェクトJSONの保存・移行',actual.saved&&actual.readBack&&actual.migrationValid,
+     add(syntheticFile?'CI合成旧JSONファイルの保存・移行':'実旧プロジェクトJSONの保存・移行',
+      actual.saved&&actual.readBack&&actual.migrationValid,
       'file='+actual.fileName+' / schema='+actual.sourceSchemaVersion+' / assets='+actual.assetCount+
-      ' / external blobs required='+actual.externalAssetsRequired);
+      ' / external blobs required='+actual.externalAssetsRequired+' / cleanupIdTracked='+!!actual.projectId);
     }else{
      const assetsOk=actual.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
      add('実旧 .tveprojのインポート・素材Blob復元',
@@ -152,8 +154,11 @@ window.__V0117_TEST_PROMISE__ = (async function(){
       ' / refs='+actual.referencesValid+' / migrated='+actual.migrationValid);
     }
    }catch(error){add('実旧プロジェクトファイル検査',false,error&&error.stack||error&&error.message)}
-  }else{
-   skip('ユーザー所有の実旧ファイル', 'ファイル未選択。合成fixtureでの実素材Blob・旧JSON形式の検証は実施済み。');
+  }
+  if(!userFile||syntheticFile){
+   skip('ユーザー所有の実旧ファイル',
+    syntheticFile?'CIでは合成JSON fixtureを使用。ユーザー所有の実旧ファイルは未提供。':
+    'ファイル未選択。合成fixtureでの実素材Blob・旧JSON形式の検証は実施済み。');
   }
 
   try{
