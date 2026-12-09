@@ -15870,16 +15870,26 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     if(!source||typeof source!=='object'||!source.id||!source.projectSettings||!Array.isArray(source.elements))throw new Error('旧プロジェクトJSONの基本構造が不正です');
     const project=clone(source);
     project.id=uid('v0117');
+    const projectId=String(project.id);
     project.name=String(source.name||'legacy project')+' [V0.0.117 JSON copy]';
-    const saved=await writeProjectRecord(project);
-    if(saved)v0117OwnedProjectIds.add(String(project.id));
-    const stored=saved?await getProjectDocument(project.id):null;
-    const migrated=stored?ProjectDataEngine.migrate(stored):null;
-    const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
-    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId:saved?String(project.id):'',saved:!!saved,readBack:!!stored,
+    let saved=false,stored=null,saveError='',readError='',migrationError='';
+    try{saved=!!(await writeProjectRecord(project));}
+    catch(error){saveError=String(error?.message||error);}
+    try{stored=await getProjectDocument(projectId);}
+    catch(error){readError=String(error?.message||error);}
+    if(saved||stored)v0117OwnedProjectIds.add(projectId);
+    let validation={valid:false,errors:['read-back-failed']};
+    if(stored){
+     try{
+      const migrated=ProjectDataEngine.migrate(stored);
+      validation=ProjectDataEngine.validate(migrated);
+     }catch(error){migrationError=String(error?.message||error);validation={valid:false,errors:[migrationError]};}
+    }
+    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId:(saved||stored)?projectId:'',saved,readBack:!!stored,
      migrationValid:!!validation.valid,validationErrors:validation.errors||[],
      sourceSchemaVersion:String(source.schemaVersion||'1.0.0'),assetCount:source.assets?.length||0,
-     embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length};
+     embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length,
+     saveError,readError,migrationError};
    }
    const unpacked=await readStoreZip(file);
    const source=unpacked.manifest.project;
