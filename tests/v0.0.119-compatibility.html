@@ -230,10 +230,10 @@ small{color:#aaa99f}
    }else{
     let project;
     try{project=JSON.parse(await file.text());}
-    catch(error){return [{name:'実旧JSONの事前構造確認',state:'fail',detail:error?.message||String(error)}];}
+    catch(error){return [{name:'選択JSONの事前構造確認',state:'fail',detail:error?.message||String(error)}];}
     const valid=!!project&&typeof project==='object'&&!Array.isArray(project)&&
      !!project.id&&!!project.projectSettings&&Array.isArray(project.elements);
-    add(rows,'実旧JSONの事前構造確認',valid?'pass':'fail',
+    add(rows,'選択JSONの事前構造確認',valid?'pass':'fail',
      'schemaVersion='+(project?.schemaVersion||'(missing)')+' / elements='+(project?.elements?.length??'invalid')+
      ' / assets='+(project?.assets?.length??0)+' / originalBytes='+file.size);
    }
