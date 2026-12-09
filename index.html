@@ -15863,7 +15863,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     sourceAssetCount:packageProject.assets?.length||0};
   },
   async testLegacyProjectFile(file){
-   if(!(file instanceof Blob))throw new TypeError('旧プロジェクトファイルが必要です');
+   if(!file||typeof file.arrayBuffer!=='function'||typeof file.size!=='number')throw new TypeError('File／Blob形式の旧プロジェクトファイルが必要です');
    const name=String(file.name||'').toLowerCase();
    if(name.endsWith('.json')||String(file.type||'').includes('json')){
     const source=JSON.parse(await file.text());
