@@ -212,8 +212,8 @@ small{color:#aaa99f}
    'Blob='+typeof Blob+' / File='+typeof File+' / Blob.arrayBuffer='+(typeof Blob!=='undefined'&&typeof Blob.prototype.arrayBuffer));
   const audio=await checkAudio();
   add(rows,'Web Audio WAVの生成・再デコード',audio.state,audio.detail);
-  add(rows,'Crypto SHA-256 API',crypto?.subtle?.digest?'pass':'skip',
-   crypto?.subtle?.digest?'利用可能':'secure contextでない等の理由でcrypto.subtle非対応');
+  add(rows,'Crypto SHA-256 API',window.crypto?.subtle?.digest?'pass':'skip',
+   window.crypto?.subtle?.digest?'利用可能':'secure contextでない等の理由でcrypto.subtle非対応');
   add(rows,'MIDI入出力の実装確認','pass',
    'MIDIファイルの実読込・書出しはV0.0.118のMusic Studioテストで確認。Web MIDIデバイス接続は別試験。');
   return rows;
@@ -243,9 +243,9 @@ small{color:#aaa99f}
    add(rows,'実旧.tveprojのZIPシグネチャ',signature?'pass':'fail',
     'PK signature='+signature+' / bytes='+file.size+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
   }
-  if(crypto?.subtle?.digest&&file.size<=maxOneShotBytes){
+  if(window.crypto?.subtle?.digest&&file.size<=maxOneShotBytes){
    const bytes=await file.arrayBuffer();
-   const digest=await crypto.subtle.digest('SHA-256',bytes);
+   const digest=await window.crypto.subtle.digest('SHA-256',bytes);
    add(rows,'実旧ファイルのSHA-256記録','pass',bytesToHex(new Uint8Array(digest)));
   }else add(rows,'実旧ファイルのSHA-256記録','skip',
    file.size>maxOneShotBytes?'64MiB超のため一括メモリ読込を回避しました。':'crypto.subtle非対応。ファイル内容は送信していません。');
