@@ -15859,7 +15859,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
    const referencesRemapped=sourceReferenced.length===importedReferences.length&&importedReferences.every(id=>importedAssetIds.has(id))&&sourceReferenced.every(id=>!importedAssetIds.has(id));
    return {zipValid,crcRejected,corruptDetail,imported:!!imported,id,
     documentValid:!!document&&document.assets?.length===packageProject.assets?.length,
-    importedAssetResults,referencesRemapped,archiveBytes:archive.size,
+    importedAssetResults,referencesRemapped,archiveBytes:archive.size,archiveBlob:archive,
     sourceAssetCount:packageProject.assets?.length||0};
   },
   async testLegacyProjectFile(file){
