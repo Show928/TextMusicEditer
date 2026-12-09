@@ -225,7 +225,7 @@ small{color:#aaa99f}
   const maxOneShotBytes=64*1024*1024;
   if(ext==='json'){
    if(file.size>maxOneShotBytes){
-    add(rows,'実旧JSONの事前構造確認','skip',
+    add(rows,'選択JSONの事前構造確認','skip',
      'ファイルが64MiBを超えるため事前JSON全体解析を省略。既存インポート検査は継続します。 / bytes='+file.size);
    }else{
     let project;
@@ -240,21 +240,23 @@ small{color:#aaa99f}
   }else{
    const prefix=new Uint8Array(await file.slice(0,4).arrayBuffer());
    const signature=prefix.length>=4&&prefix[0]===0x50&&prefix[1]===0x4b;
-   add(rows,'実旧.tveprojのZIPシグネチャ',signature?'pass':'fail',
+   add(rows,'選択.tveprojのZIPシグネチャ',signature?'pass':'fail',
     'PK signature='+signature+' / bytes='+file.size+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
   }
   if(window.crypto?.subtle?.digest&&file.size<=maxOneShotBytes){
    const bytes=await file.arrayBuffer();
    const digest=await window.crypto.subtle.digest('SHA-256',bytes);
-   add(rows,'実旧ファイルのSHA-256記録','pass',bytesToHex(new Uint8Array(digest)));
-  }else add(rows,'実旧ファイルのSHA-256記録','skip',
+   add(rows,'選択ファイルのSHA-256記録','pass',bytesToHex(new Uint8Array(digest)));
+  }else add(rows,'選択ファイルのSHA-256記録','skip',
    file.size>maxOneShotBytes?'64MiB超のため一括メモリ読込を回避しました。':'crypto.subtle非対応。ファイル内容は送信していません。');
   return rows;
  }
  async function transferFileToLegacySuite(file){
-  if(!file)return {ok:true,detail:'実旧ファイル未選択'};
   const v118=suite.contentWindow,legacyFrame=v118.document.getElementById('suite');
-  const input=legacyFrame?.contentDocument?.getElementById('legacyFile');
+  if(!legacyFrame)throw new Error('V0.0.117回帰ページが見つかりません');
+  legacyFrame.contentWindow.__V0117_IS_SYNTHETIC_FILE__=window.__V0119_SYNTHETIC_FILE__===true;
+  if(!file)return {ok:true,detail:'ファイル未選択'};
+  const input=legacyFrame.contentDocument?.getElementById('legacyFile');
   if(!input)throw new Error('V0.0.117の実ファイル入力欄が見つかりません');
   const transfer=new DataTransfer();
   transfer.items.add(file);
@@ -272,7 +274,6 @@ small{color:#aaa99f}
    const file=fileInput.files?.[0]||null;
    allRows.push(...await deviceChecks());
    if(file)allRows.push(...await filePreflight(file));
-   else add(allRows,'実旧プロジェクトファイル','skip','未選択。旧形式の合成fixtureテストは引き続き実行します。');
    const transfer=await transferFileToLegacySuite(file);
    add(allRows,'V0.0.117実ファイル検査への受け渡し',transfer.ok?'pass':'fail',transfer.detail);
    status.textContent='V0.0.118／V0.0.117プロジェクト回帰試験を実行しています…';
