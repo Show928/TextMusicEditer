@@ -102,7 +102,8 @@ try {
         '選択JSONの事前構造確認',
         '選択ファイルのSHA-256記録',
         'V0.0.117実ファイル検査への受け渡し',
-        'V0.0.118 / V0.0.117 / CI合成旧JSONファイルの保存・移行'
+        'V0.0.118 / V0.0.117 / CI合成旧JSONファイルの保存・移行',
+        'V0.0.118 / V0.0.117 / CI合成.tveprojファイルのインポート・素材Blob復元'
       ];
       const missing = [...required, ...filePathRequired].filter(name =>
         !result.rows.some(row => row.name === name && row.state === 'pass')
