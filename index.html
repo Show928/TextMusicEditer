@@ -15859,7 +15859,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
    const referencesRemapped=sourceReferenced.length===importedReferences.length&&importedReferences.every(id=>importedAssetIds.has(id))&&sourceReferenced.every(id=>!importedAssetIds.has(id));
    return {zipValid,crcRejected,corruptDetail,imported:!!imported,id,
     documentValid:!!document&&document.assets?.length===packageProject.assets?.length,
-    importedAssetResults,referencesRemapped,archiveBytes:archive.size,
+    importedAssetResults,referencesRemapped,archiveBytes:archive.size,archiveBlob:archive,
     sourceAssetCount:packageProject.assets?.length||0};
   },
   async testLegacyProjectFile(file){
@@ -15870,16 +15870,28 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     if(!source||typeof source!=='object'||!source.id||!source.projectSettings||!Array.isArray(source.elements))throw new Error('旧プロジェクトJSONの基本構造が不正です');
     const project=clone(source);
     project.id=uid('v0117');
+    const projectId=String(project.id);
+    // Track the generated ID before persistence so cleanup can attempt deletion
+    // even if the write partially succeeds and the read-back subsequently fails.
+    v0117OwnedProjectIds.add(projectId);
     project.name=String(source.name||'legacy project')+' [V0.0.117 JSON copy]';
-    const saved=await writeProjectRecord(project);
-    if(saved)v0117OwnedProjectIds.add(String(project.id));
-    const stored=saved?await getProjectDocument(project.id):null;
-    const migrated=stored?ProjectDataEngine.migrate(stored):null;
-    const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
-    return {fileName:file.name||'',sourceFormat:'legacy-json',saved:!!saved,readBack:!!stored,
+    let saved=false,stored=null,saveError='',readError='',migrationError='';
+    try{saved=!!(await writeProjectRecord(project));}
+    catch(error){saveError=String(error?.message||error);}
+    try{stored=await getProjectDocument(projectId);}
+    catch(error){readError=String(error?.message||error);}
+    let validation={valid:false,errors:['read-back-failed']};
+    if(stored){
+     try{
+      const migrated=ProjectDataEngine.migrate(stored);
+      validation=ProjectDataEngine.validate(migrated);
+     }catch(error){migrationError=String(error?.message||error);validation={valid:false,errors:[migrationError]};}
+    }
+    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId,saved,readBack:!!stored,
      migrationValid:!!validation.valid,validationErrors:validation.errors||[],
      sourceSchemaVersion:String(source.schemaVersion||'1.0.0'),assetCount:source.assets?.length||0,
-     embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length};
+     embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length,
+     saveError,readError,migrationError};
    }
    const unpacked=await readStoreZip(file);
    const source=unpacked.manifest.project;
