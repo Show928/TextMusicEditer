@@ -15876,7 +15876,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
     const stored=saved?await getProjectDocument(project.id):null;
     const migrated=stored?ProjectDataEngine.migrate(stored):null;
     const validation=migrated?ProjectDataEngine.validate(migrated):{valid:false,errors:['read-back-failed']};
-    return {fileName:file.name||'',sourceFormat:'legacy-json',saved:!!saved,readBack:!!stored,
+    return {fileName:file.name||'',sourceFormat:'legacy-json',projectId:saved?String(project.id):'',saved:!!saved,readBack:!!stored,
      migrationValid:!!validation.valid,validationErrors:validation.errors||[],
      sourceSchemaVersion:String(source.schemaVersion||'1.0.0'),assetCount:source.assets?.length||0,
      embeddedAssetBytes:0,externalAssetsRequired:(source.assets||[]).length};
