@@ -30,3 +30,13 @@
 - 実ユーザー所有の旧プロジェクトファイル、Safari／iOS／Android物理端末、長時間資源試験は別途実施が必要。
 
 以前のV0.0.108同期メモは履歴情報としてGitコミットに残し、このファイルは現行ルールを示す文書として更新しています。
+
+
+## 今回の整理結果（2026-12-11）
+
+- V0.0.119 CI：[run 48792849068](https://github.com/Show928/TextMusicEditer/actions/runs/48792849068) — 132 PASS／0 FAIL／3 SKIP。
+- GitHub Pages deploy：[run 48794390757](https://github.com/Show928/TextMusicEditer/actions/runs/48794390757) — success。
+- PR #2はテスト一式をmainへ直接反映したため未マージでクローズ済み。
+- 閉じたPRの作業ブランチ `v0.0.119-real-project-device-compat` はinactive状態で残っている。今後はmainへ直接反映する。
+- 版別進捗V0.0.106〜V0.0.118とV0.0.106サイズ監査を `設計md/履歴/` に整理し、現行進捗V0.0.119は直下に残した。
+- V0.0.119テストページ／runner／LANサーバー／実機チェックリスト／CI workflowをmainに配置した。
