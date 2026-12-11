@@ -468,3 +468,28 @@ V0.0.116の空素材fixtureを拡張し、素材Blobを含むプロジェクト�
 - Desktop／Tablet／Mobile Chromium：63 PASS／0 FAIL／3 SKIP
 - FrameEngine／ProjectDataEngine／TimelineEngineおよびPreview／Playback公開API：維持
 - 次段階：実旧ファイルの互換、Safari／実機、Music Studio保存復旧、MIDI/WAV、長時間メモリ・デコーダー試験。
+
+
+## V0.0.119時点の現行結論（2026-12-11）
+
+### 整理済みの範囲
+
+- V0.0.109〜V0.0.114で旧エディターイベント層、旧編集DOM／専用CSS、未接続JSON・素材ピッカーUI、未接続タイムライン処理を段階的に整理した。
+- V0.0.115〜V0.0.119でProjectData／Timelineの履歴互換、IndexedDB復旧、素材Blobを含むパッケージの合成fixture回帰、旧JSON移行、ブラウザー端末機能診断を補強した。
+- V0.0.119のmain CI：[run 48792849068](https://github.com/Show928/TextMusicEditer/actions/runs/48792849068) — 132 PASS／0 FAIL／3 SKIP。3 SKIPはユーザー所有の実旧プロジェクトが未提供であることによる。
+- V0.0.117／V0.0.118の回帰もmainでsuccess。PlaywrightのTablet／MobileはChromium emulationであり、物理端末の検証とは区別する。
+
+### 維持する境界
+
+- FrameEngine、ProjectDataEngine、TimelineEngine、およびPreview／Playback Integration APIは現時点で削除しない。
+- 旧プロジェクト互換ローダー、共有素材ライブラリ、Music Studio、プロジェクト管理、動画プレビューとの公開境界を、実旧ファイル・外部呼び出し・実機操作で確認するまでは維持する。
+- 既存UIの整理が完了したことと、互換エンジン／公開APIが不要になったことは同義ではない。
+
+### 残っている検証
+
+1. ユーザー所有の実旧 `.tveproj`／JSONと、必要な外部素材Blobを用いたファイル固有の移行・復元検証。
+2. iOS Safari／Android Chrome／PCブラウザーの実機・実ブラウザー操作。
+3. 実メディア、長時間保存、バックグラウンド復帰、OSストレージ整理、AudioContext／Blob URL解放。
+4. 大規模タイムラインの描画・スクロール・ズーム・ドラッグ性能実測。
+
+詳細な優先順位とチェックリストは [V0.0.119進捗](進捗_V0.0.119.md) と [最適化ロードマップ](最適化ロードマップ.md) を正とする。この文書のV0.0.117以前の「最新状態」記録は各時点の履歴であり、現行状態を示すものではない。
