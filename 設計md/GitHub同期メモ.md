@@ -25,6 +25,8 @@
 - V0.0.119のindex.htmlをmainへ直接反映済み。
 - 更新前main版は `履歴/V0.0.118/index.html` に退避済み。
 - V0.0.117／V0.0.118のChromium CIとGitHub Pages workflowはmain反映commitでsuccess。
+- V0.0.119 main CI：[run 48792849068](https://github.com/Show928/TextMusicEditer/actions/runs/48792849068) — 132 PASS／0 FAIL／3 SKIP。
+- PR #2はテスト一式をmainへ直接反映したため、マージせずクローズ済み。手動確認の残件は現行進捗MDで管理する。
 - 実ユーザー所有の旧プロジェクトファイル、Safari／iOS／Android物理端末、長時間資源試験は別途実施が必要。
 
 以前のV0.0.108同期メモは履歴情報としてGitコミットに残し、このファイルは現行ルールを示す文書として更新しています。
