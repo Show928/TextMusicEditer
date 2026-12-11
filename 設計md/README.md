@@ -18,6 +18,8 @@
 - [V0.0.117 旧プロジェクト回帰ページ](../tests/v0.0.117-regression.html)
 - [V0.0.118 保存・Music Studio回帰ページ](../tests/v0.0.118-regression.html)
 - [V0.0.119 実旧プロジェクト・端末互換ページ](../tests/v0.0.119-compatibility.html)
+- [V0.0.119 Playwright runner](../tests/v0.0.119-compatibility.mjs)
+- [V0.0.119 LAN用テストサーバー](../tests/v0.0.119-serve.mjs)
 - [V0.0.119 Safari／iOS／Android実機チェックリスト](../tests/v0.0.119-device-checklist.md)
 
 ## CI
