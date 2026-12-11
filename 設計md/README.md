@@ -1,28 +1,34 @@
 # 設計資料
 
-TextMusicEditerの設計、最適化、変更履歴、検証結果はこのフォルダーに集約する。
+設計、最適化、現行の進捗、過去の履歴、検証手順を分類して管理します。
+
+## 現行の設計・進捗
 
 - [軽量化・効率化ロードマップ](最適化ロードマップ.md)
+- [V0.0.119 現行進捗・残作業](進捗_V0.0.119.md)
 - [Phase 15 動画編集由来コード依存調査](Phase15_動画編集由来コード依存調査.md)
-- [V0.0.106 最適化進捗](進捗_V0.0.106.md)
-- [V0.0.107 システムフォントスタック移行](進捗_V0.0.107.md)
-- [V0.0.108 Windows / Android フォント優先順位](進捗_V0.0.108.md)
-- [V0.0.109 旧エディターイベント層の分離](進捗_V0.0.109.md)
-- [V0.0.110 旧編集UIのDOM/CSS整理](進捗_V0.0.110.md)
-- [V0.0.111 旧タイムライン状態保存タイマーの除去](進捗_V0.0.111.md)
-- [V0.0.112 旧編集用モーダルDOMの整理](進捗_V0.0.112.md)
-- [V0.0.113 旧JSON／素材ピッカーUIの切り離し](進捗_V0.0.113.md)
-- [V0.0.114 旧タイムライン・メディア資源寿命の整理](進捗_V0.0.114.md)
-- [V0.0.115 旧プロジェクトデータ／タイムライン履歴の互換整理](進捗_V0.0.115.md)
-- [V0.0.116 旧プロジェクトのブラウザー回帰試験基盤](進捗_V0.0.116.md)
-- [V0.0.117 実素材Blob・旧形式・マルチビューポート回帰](進捗_V0.0.117.md)
-- [V0.0.106 ファイルサイズ監査](ファイルサイズ監査_V0.0.106.md)
 - [GitHub同期・更新ルール](GitHub同期メモ.md)
 
-ブラウザー回帰ランナー：[tests/v0.0.117-regression.html](../tests/v0.0.117-regression.html)
+## アーカイブ
 
-Playwright／Chromiumランナー：[tests/v0.0.117-regression.mjs](../tests/v0.0.117-regression.mjs)
+完了済みのバージョン別進捗と旧ファイルサイズ監査は [履歴/README](履歴/README.md) にまとめています。
 
-GitHub Actions：[V0.0.117 Multi-Viewport Browser Regression](../.github/workflows/v0.0.117-browser-regression.yml)
+## テスト入口
 
-運用ルール：アプリ本体はリポジトリ直下のindex.htmlを正本とし、Markdown文書はすべてこのフォルダー内に置く。
+- [V0.0.117 旧プロジェクト回帰ページ](../tests/v0.0.117-regression.html)
+- [V0.0.118 保存・Music Studio回帰ページ](../tests/v0.0.118-regression.html)
+- [V0.0.119 実旧プロジェクト・端末互換ページ](../tests/v0.0.119-compatibility.html)
+- [V0.0.119 Safari／iOS／Android実機チェックリスト](../tests/v0.0.119-device-checklist.md)
+
+## CI
+
+- [V0.0.117 Multi-Viewport Browser Regression](../.github/workflows/v0.0.117-browser-regression.yml)
+- [V0.0.118 Storage and Music Studio Browser Regression](../.github/workflows/v0.0.118-browser-regression.yml)
+- [V0.0.119 Real Project and Device Compatibility](../.github/workflows/v0.0.119-compatibility.yml)
+
+## 管理方針
+
+- ルート直下の `index.html` を最新版の正本とする。
+- 設計・現行進捗はこのフォルダー直下に置き、完了済みの進捗記録は `履歴/` に移して保存する。
+- 過去のアプリ本体はリポジトリ直下の `履歴/V0.0.xxx/` で管理する。
+- Markdownは削除せず、歴史的な結果・制約を保持する。
