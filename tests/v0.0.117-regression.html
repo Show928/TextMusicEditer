@@ -77,6 +77,15 @@ window.__V0117_TEST_PROMISE__ = (async function(){
    legacyVariants.oldVersion.ok&&legacyVariants.oldVersion.sourceSchemaVersion==='0.9.0'&&legacyVariants.oldVersion.fps==='30000/1001',
    'source='+legacyVariants.oldVersion.sourceSchemaVersion+' / fps='+legacyVariants.oldVersion.fps);
 
+  const legacyJsonFixture=api.createLegacyFixture();
+  const legacyJsonFile=new File([JSON.stringify(legacyJsonFixture)],'v0.0.117-legacy-fixture.json',{type:'application/json'});
+  const legacyJsonResult=await api.testLegacyProjectFile(legacyJsonFile);
+  if(legacyJsonResult.projectId)projectIds.push(legacyJsonResult.projectId);
+  add('旧JSONファイルの保存・再読込・移行・cleanup ID追跡',
+   !!legacyJsonResult.projectId&&legacyJsonResult.saved&&legacyJsonResult.readBack&&legacyJsonResult.migrationValid,
+   'projectIdTracked='+!!legacyJsonResult.projectId+' / saved='+legacyJsonResult.saved+
+   ' / readBack='+legacyJsonResult.readBack+' / migration='+legacyJsonResult.migrationValid);
+
   const fixture=await api.createAssetFixture();
   const project=fixture.project;
   projectIds.push(project.id);
@@ -123,17 +132,41 @@ window.__V0117_TEST_PROMISE__ = (async function(){
    add('.tveproj実素材付きラウンドトリップ',false,error&&error.stack||error&&error.message);
   }
 
+  if(packageResult?.archiveBlob){
+   try{
+    const archiveFile=new File([packageResult.archiveBlob],'ci-synthetic-project.tveproj',
+     {type:'application/vnd.textvideoediter.project+zip'});
+    const packageInspection=await api.testLegacyProjectFile(archiveFile);
+    if(packageInspection.projectId)projectIds.push(packageInspection.projectId);
+    const archiveAssetsOk=packageInspection.assetResults?.length===packageInspection.assetCount&&
+     packageInspection.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
+    add('CI合成.tveprojファイルのインポート・素材Blob復元',
+     !!packageInspection.projectId&&packageInspection.imported&&packageInspection.readBack&&
+     packageInspection.migrationValid&&archiveAssetsOk&&packageInspection.referencesValid,
+     'imported='+packageInspection.imported+' / readBack='+packageInspection.readBack+
+     ' / assets='+packageInspection.assetResults?.length+' / blobs='+archiveAssetsOk+
+     ' / refs='+packageInspection.referencesValid+' / cleanupIdTracked='+!!packageInspection.projectId);
+   }catch(error){
+    add('CI合成.tveprojファイルのインポート・素材Blob復元',false,error&&error.stack||error&&error.message);
+   }
+  }else{
+   add('CI合成.tveprojファイルのインポート・素材Blob復元',false,'packageRoundTrip archive Blob is missing');
+  }
+
   const userFile=window.parent.__V0117_SELECTED_FILE__||null;
+  const syntheticFile=window.parent.__V0117_IS_SYNTHETIC_FILE__===true;
   if(userFile){
    try{
-    const bytes=await userFile.arrayBuffer();
-    const localFile=new File([bytes],userFile.name,{type:userFile.type||'application/octet-stream'});
+    // Re-wrap the selected File as a Blob part in the app frame's realm.
+    // This avoids creating an intermediate full-file ArrayBuffer for large project packages.
+    const localFile=new File([userFile],userFile.name,{type:userFile.type||'application/octet-stream'});
     const actual=await api.testLegacyProjectFile(localFile);
     if(actual.projectId)projectIds.push(actual.projectId);
     if(actual.sourceFormat==='legacy-json'){
-     add('実旧プロジェクトJSONの保存・移行',actual.saved&&actual.readBack&&actual.migrationValid,
+     add(syntheticFile?'CI合成旧JSONファイルの保存・移行':'実旧プロジェクトJSONの保存・移行',
+      actual.saved&&actual.readBack&&actual.migrationValid,
       'file='+actual.fileName+' / schema='+actual.sourceSchemaVersion+' / assets='+actual.assetCount+
-      ' / external blobs required='+actual.externalAssetsRequired);
+      ' / external blobs required='+actual.externalAssetsRequired+' / cleanupIdTracked='+!!actual.projectId);
     }else{
      const assetsOk=actual.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
      add('実旧 .tveprojのインポート・素材Blob復元',
@@ -142,8 +175,11 @@ window.__V0117_TEST_PROMISE__ = (async function(){
       ' / refs='+actual.referencesValid+' / migrated='+actual.migrationValid);
     }
    }catch(error){add('実旧プロジェクトファイル検査',false,error&&error.stack||error&&error.message)}
-  }else{
-   skip('ユーザー所有の実旧ファイル', 'ファイル未選択。合成fixtureでの実素材Blob・旧JSON形式の検証は実施済み。');
+  }
+  if(!userFile||syntheticFile){
+   skip('ユーザー所有の実旧ファイル',
+    syntheticFile?'CIでは合成JSON fixtureを使用。ユーザー所有の実旧ファイルは未提供。':
+    'ファイル未選択。合成fixtureでの実素材Blob・旧JSON形式の検証は実施済み。');
   }
 
   try{
