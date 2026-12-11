@@ -11,7 +11,7 @@ TextMusicEditerの専用ソースリポジトリです。
 
 ## 現在の状態
 
-V0.0.119の旧プロジェクト検査導線とブラウザー互換テストを追加しています。Desktop／Tablet／MobileのChromium自動検証に加え、実旧プロジェクトファイルとSafari／iOS／Android実機の確認が残っています。自動テストのSKIPを実データ互換性の合格とは扱いません。
+V0.0.119の旧プロジェクト検査導線とブラウザー互換テストをmainへ反映済みです。CIは132 PASS／0 FAIL／3 SKIP。実旧プロジェクトファイルとSafari／iOS／Android実機の確認が残っています。自動テストのSKIPを実データ互換性の合格とは扱いません。詳細：[V0.0.119 CI](https://github.com/Show928/TextMusicEditer/actions/runs/48792849068)。
 
 ## 主要ファイル
 
