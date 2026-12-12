@@ -104,9 +104,9 @@ const requiredPasses = [
   '素材参照付き旧プロジェクトのV2変換',
   'V2シャドウ＋旧形式バックアップ',
   '旧形式バックアップからの復元',
-  '.tveproj ZIP・manifest・素材CRC検証',
+  '.tmeproj ZIP・manifest・素材CRC検証',
   '破損した素材BlobのCRC拒否',
-  '.tveprojインポート・新IDへの素材再割当',
+  '.tmeprojインポート・新IDへの素材再割当',
   '素材Blobの内容・サイズ・ライブラリ属性復元',
   '素材参照付きプロジェクトを編集状態へロード',
   'スナップショットUndo／Redo',
@@ -151,7 +151,7 @@ try {
         window.__V0117_EXPECTED_WIDTH__ = width;
       }, profile.viewport.width);
 
-      const suppliedLegacyFile = process.env.TME_LEGACY_FILE;
+      const suppliedLegacyFile = process.env.TME_PROJECT_FILE;
       if (suppliedLegacyFile) {
         await page.locator('#legacyFile').setInputFiles(suppliedLegacyFile);
       }
