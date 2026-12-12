@@ -30,13 +30,13 @@ small{color:#aaa99f}
 </style>
 </head>
 <body>
-<h1>V0.0.119 — 実旧プロジェクト・端末互換性</h1>
-<p>実際の <code>.tveproj</code>／旧プロジェクトJSONを、テスト専用コピーとして検査します。元ファイルは変更せず、ファイルの内容を外部サーバーへ送信しません。V0.0.117／V0.0.118の回帰試験も引き続き実行します。</p>
+<h1>V0.0.119 — プロジェクト形式・端末診断</h1>
+<p>選択した <code>.tmeproj</code> をテスト専用コピーとして検査します。元ファイルは変更せず、ファイルの内容を外部サーバーへ送信しません。V0.0.117／V0.0.118の回帰試験も引き続き実行します。</p>
 
 <section class="panel">
  <h2>実ファイル（任意）</h2>
- <p>過去のバージョンで保存した <code>.tveproj</code> またはプロジェクトJSON <code>.json</code> を選択してください。実データを使わない場合は未選択のままで合成fixture試験を実行できます。</p>
- <input id="legacyFile" type="file" accept=".tveproj,.json,application/json,application/octet-stream">
+ <p>過去のバージョンで保存した <code>.tmeproj</code> またはプロジェクトJSON <code>.json</code> を選択してください。実データを使わない場合は未選択のままで合成fixture試験を実行できます。</p>
+ <input id="legacyFile" type="file" accept=".tmeproj,application/vnd.textmusicedit.project+zip">
  <div id="fileInfo" class="meta">ファイル未選択</div>
  <br>
  <button id="run" disabled>V0.0.119 回帰試験を実行</button>
@@ -240,7 +240,7 @@ small{color:#aaa99f}
   }else{
    const prefix=new Uint8Array(await file.slice(0,4).arrayBuffer());
    const signature=prefix.length>=4&&prefix[0]===0x50&&prefix[1]===0x4b;
-   add(rows,'選択.tveprojのZIPシグネチャ',signature?'pass':'fail',
+   add(rows,'選択.tmeprojのZIPシグネチャ',signature?'pass':'fail',
     'PK signature='+signature+' / bytes='+file.size+' / ZIP64・暗号化・圧縮方式は後段のアプリ検査で判定');
   }
   if(window.crypto?.subtle?.digest&&file.size<=maxOneShotBytes){
