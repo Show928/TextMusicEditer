@@ -94,7 +94,7 @@ try {
         return button && !button.disabled && window.__V0118_READY__ === true;
       }, undefined, { timeout: 120000 });
 
-      const suppliedLegacyFile = process.env.TME_LEGACY_FILE;
+      const suppliedLegacyFile = process.env.TME_PROJECT_FILE;
       if (suppliedLegacyFile) {
         await page.frameLocator('#suite').locator('#legacyFile').setInputFiles(suppliedLegacyFile);
       }
