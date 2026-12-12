@@ -15974,7 +15974,7 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
      return {rejected:false,error:''};
     }catch(error){
      const message=String(error?.message||error);
-     return {rejected:/\\.tmeproj/.test(message),error:message};
+     return {rejected:/\.tmeproj/.test(message),error:message};
     }
    };
    const [tveproj,zip]=await Promise.all([check('old-project.tveproj'),check('old-project.zip')]);
