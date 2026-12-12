@@ -22,6 +22,7 @@
 - MIMEとmanifest識別子をTextMusicEditer名へ変更。
 - 更新前のV0.0.119版は `履歴/V0.0.119/index.html` に退避。
 - FrameEngine／ProjectDataEngine／TimelineEngineの処理内容は変更しない。
+- 回帰ブリッジ経由で `.tveproj` と `.zip` の拒否を確認するテストを追加。
 
 ## 回帰テスト
 
@@ -39,6 +40,8 @@
 - `tests/v0.0.119-compatibility.html`
 - `tests/v0.0.119-compatibility.mjs`
 - `tests/v0.0.119-device-checklist.md`
+- `tests/v0.0.117-regression.mjs`（新拡張子の出力・旧拡張子拒否を必須テスト化）
+- `tests/v0.0.118-regression.mjs`／`tests/v0.0.119-compatibility.mjs`（実行時のファイル指定環境変数を`TME_PROJECT_FILE`へ統一）
 - `設計md/基本デザイン調整.md`
 - `設計md/最適化ロードマップ.md`
 
