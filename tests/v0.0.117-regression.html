@@ -68,13 +68,9 @@ window.__V0117_TEST_PROMISE__ = (async function(){
   add('IndexedDB起動・必要ストア',db.ok&&required.every(name=>db.stores.includes(name)),
    'version='+db.version+' / stores='+db.stores.filter(name=>required.includes(name)).join(', '));
 
-  let oldTveprojRejected=false,oldZipRejected=false;
-  try{await window.importProjectPackage(new File([new Uint8Array([0])],'old-project.tveproj'))}
-  catch(error){oldTveprojRejected=/\.tmeproj/.test(String(error?.message||error))}
-  try{await window.importProjectPackage(new File([new Uint8Array([0])],'old-project.zip'))}
-  catch(error){oldZipRejected=/\.tmeproj/.test(String(error?.message||error))}
-  add('旧拡張子 .tveproj の拒否',oldTveprojRejected,'accepted='+!oldTveprojRejected);
-  add('汎用 .zip 拡張子の拒否',oldZipRejected,'accepted='+!oldZipRejected);
+  const extensionPolicy=await api.testProjectExtensionPolicy();
+  add('旧拡張子 .tveproj の拒否',extensionPolicy.tveproj.rejected,extensionPolicy.tveproj.error);
+  add('汎用 .zip 拡張子の拒否',extensionPolicy.zip.rejected,extensionPolicy.zip.error);
 
   const legacyVariants=api.testLegacyMigrations();
   add('schemaVersion欠落・assets欠落の旧JSON移行',
