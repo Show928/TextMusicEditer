@@ -61,7 +61,7 @@ GitHub Actionsで、mainへ反映した新形式の回帰テストを確認済�
 | V0.0.117 Multi-Viewport | 75 | 0 | 3 | success |
 | V0.0.118 Storage／Music Studio | 93 | 0 | 3 | success |
 | V0.0.119 Compatibility | 138 | 0 | 3 | success |
-| GitHub Pages build／deploy | — | — | — | success |
+| GitHub Pages build／deploy | — | — | — | [success](https://github.com/Show928/TextMusicEditer/actions/runs/48935170986) |
 
 実行リンク：
 - [V0.0.117 CI 48934956660](https://github.com/Show928/TextMusicEditer/actions/runs/48934956660)
@@ -82,7 +82,7 @@ GitHub Actionsで、mainへ反映した新形式の回帰テストを確認済�
 - missingRequiredPasses=[]、pageErrors=[]。
 - 新形式パッケージ後のcleanupはV0.0.119の各profileで projects=5／projectRemaining=0／assets=3／assetRemaining=0。
 
-GitHub Pagesのbuild／deploy workflowもsuccess。Safari／iOS／Android物理端末の試験は未実施。
+GitHub Pagesの最新build／deploy：[run 48935170986](https://github.com/Show928/TextMusicEditer/actions/runs/48935170986) もsuccess。Safari／iOS／Android物理端末の試験は未実施。
 
 ## 現在の制約
 
