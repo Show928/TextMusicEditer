@@ -15967,6 +15967,19 @@ if (new URLSearchParams(window.location.search).get('regression') === 'v0.0.117'
    const project=await getProjectDocument(id),result=project?await loadProjectIntoEditor(project):false;
    return {ok:result!==false&&String(state.project?.id||'')===String(id),name:String(state.project?.name||'')};
   },
+  async testProjectExtensionPolicy(){
+   const check=async name=>{
+    try{
+     await importProjectPackage(new File([new Uint8Array([0])],name,{type:'application/zip'}));
+     return {rejected:false,error:''};
+    }catch(error){
+     const message=String(error?.message||error);
+     return {rejected:/\\.tmeproj/.test(message),error:message};
+    }
+   };
+   const [tveproj,zip]=await Promise.all([check('old-project.tveproj'),check('old-project.zip')]);
+   return {ok:tveproj.rejected&&zip.rejected,tveproj,zip};
+  },
   async cleanup(ids){
    if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=0}
    await projectSaveQueue.catch(()=>null);
