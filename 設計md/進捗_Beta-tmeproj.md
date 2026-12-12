@@ -54,7 +54,35 @@
 
 ## CI結果
 
-実行開始後に追記する。成功を確認する前にPASSと記載しない。
+GitHub Actionsで、mainへ反映した新形式の回帰テストを確認済み。
+
+| workflow | PASS | FAIL | SKIP | 結果 |
+|---|---:|---:|---:|---|
+| V0.0.117 Multi-Viewport | 75 | 0 | 3 | success |
+| V0.0.118 Storage／Music Studio | 93 | 0 | 3 | success |
+| V0.0.119 Compatibility | 138 | 0 | 3 | success |
+| GitHub Pages build／deploy | — | — | — | success |
+
+実行リンク：
+- [V0.0.117 CI 48934956660](https://github.com/Show928/TextMusicEditer/actions/runs/48934956660)
+- [V0.0.118 CI 48934956644](https://github.com/Show928/TextMusicEditer/actions/runs/48934956644)
+- [V0.0.119 CI 48934945642](https://github.com/Show928/TextMusicEditer/actions/runs/48934945642)
+- [Pages deploy 48934984142](https://github.com/Show928/TextMusicEditer/actions/runs/48934984142)
+
+各SKIPはユーザー所有の実プロジェクトファイル未提供分。旧形式互換性はβ版方針により検証対象外。
+
+### 新形式で確認した項目
+
+- .tmeprojの書き出し拡張子、MIME、manifest識別子を確認。
+- 新形式の合成パッケージをインポートし、保存後の再読込を確認。
+- 素材Blob 1件の復元、内容・サイズ一致、asset参照再割当、cleanup ID追跡を確認。
+- 旧.tveprojは拒否され、エラーに.tmeprojを選ぶよう表示。
+- 汎用.zipも拒否。
+- Desktop／Tablet／Mobileの各profileでV0.0.117は25 PASS／0 FAIL／1 SKIP、V0.0.118は31 PASS／0 FAIL／1 SKIP、V0.0.119は46 PASS／0 FAIL／1 SKIP。
+- missingRequiredPasses=[]、pageErrors=[]。
+- 新形式パッケージ後のcleanupはV0.0.119の各profileで projects=5／projectRemaining=0／assets=3／assetRemaining=0。
+
+GitHub Pagesのbuild／deploy workflowもsuccess。Safari／iOS／Android物理端末の試験は未実施。
 
 ## 現在の制約
 
@@ -62,3 +90,11 @@
 - 旧版データの自動変換は実装しない。
 - Music Studio用JSONと動画編集用 `.tmeproj` は別形式。
 - 今回はファイル形式だけを変更し、UI全体の再設計は行わない。
+
+## main反映後の確定情報
+
+- main index Blob SHA：bb5357b60bfd2e8a634f57e0b0eb74fa563af3ac（1,924,361文字）。
+- 変更前V0.0.119 index Blob SHA：879f84b862cedee1b8173491745ad25f85e6a308。
+- 履歴/V0.0.119/index.htmlのBlob SHAは変更前indexと完全一致。旧版バックアップの同一性を確認済み。
+- 回帰テスト一式とMDはすべてmainへ直接反映。追加ブランチ／PRは作成していない。
+- mainは.tmeprojを唯一の動画編集プロジェクトパッケージ拡張子として扱う。Music Studio JSONは別形式。
