@@ -56,7 +56,7 @@ try {
     server.listen(port, '127.0.0.1', resolveListen);
   });
   browser = await chromium.launch({ headless: true });
-  const legacyPath = process.env.TME_LEGACY_FILE || '';
+  const projectFilePath = process.env.TME_PROJECT_FILE || '';
   for (const profile of profiles) {
     const pageErrors = [];
     const context = await browser.newContext({
@@ -71,10 +71,10 @@ try {
       });
       await page.waitForFunction(() => window.__V0119_READY__ === true && !document.querySelector('#run')?.disabled,
         undefined, { timeout: 180000 });
-      if (legacyPath) {
-        await page.locator('#legacyFile').setInputFiles(legacyPath);
+      if (projectFilePath) {
+        await page.locator('#legacyFile').setInputFiles(projectFilePath);
       } else {
-        // Generate a legacy JSON fixture from the app's own regression API.
+        // Generate a synthetic project JSON fixture from the app's own regression API.
         // This exercises the visible file input and nested iframe handoff without pretending it is a user file.
         const fixtureJson = await page.evaluate(() => {
           const v118 = document.getElementById('suite')?.contentWindow;
@@ -98,12 +98,12 @@ try {
       }, undefined, { timeout: 420000 });
       const result = await page.evaluate(() => window.__V0119_RESULT__);
       const failed = result.rows.filter(row => row.state === 'fail');
-      const filePathRequired = legacyPath ? [] : [
+      const filePathRequired = projectFilePath ? [] : [
         '選択JSONの事前構造確認',
         '選択ファイルのSHA-256記録',
         'V0.0.117実ファイル検査への受け渡し',
         'V0.0.118 / V0.0.117 / CI合成旧JSONファイルの保存・移行',
-        'V0.0.118 / V0.0.117 / CI合成.tveprojファイルのインポート・素材Blob復元'
+        'V0.0.118 / V0.0.117 / CI合成.tmeprojファイルのインポート・素材Blob復元'
       ];
       const missing = [...required, ...filePathRequired].filter(name =>
         !result.rows.some(row => row.name === name && row.state === 'pass')
@@ -125,8 +125,8 @@ try {
   console.log(JSON.stringify({
     browser: 'Headless Chromium',
     scope: 'Desktop / Tablet / Mobile viewport and touch emulation; not physical devices or Safari',
-    actualLegacyFileSupplied: !!legacyPath,
-    syntheticLegacyFixtureUsed: !legacyPath,
+    actualProjectFileSupplied: !!projectFilePath,
+    syntheticJsonFixtureUsed: !projectFilePath,
     profiles: outputs,
     totals: outputs.reduce((acc, item) => {
       acc.pass += item.totals?.pass || 0; acc.fail += item.totals?.fail || 0; acc.skip += item.totals?.skip || 0;
