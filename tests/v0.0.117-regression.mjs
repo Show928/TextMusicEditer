@@ -98,6 +98,8 @@ const requiredPasses = [
   'ProjectDataEngine selfTest',
   'TimelineEngine selfTest',
   'IndexedDB起動・必要ストア',
+  '旧拡張子 .tveproj の拒否',
+  '汎用 .zip 拡張子の拒否',
   'schemaVersion欠落・assets欠落の旧JSON移行',
   '旧v0.9.0・29.97fpsデータ移行',
   '実素材Blob付き旧プロジェクト保存・再読込',
