@@ -27,12 +27,12 @@ code{color:#e4c98c}
 </style>
 </head>
 <body>
-<h1>V0.0.117 — 旧プロジェクト互換回帰テスト</h1>
-<p>実素材Blobを含むパッケージ、古いプロジェクトJSONの移行、旧形式バックアップ復元を検証します。PC／タブレット／モバイルの各ビューポートで同じテストを実行します。</p>
+<h1>V0.0.117 — プロジェクトパッケージ回帰テスト</h1>
+<p>現行 .tmeproj パッケージのZIP構造、manifest、素材Blob、参照再割当と保存後の復元を検証します。内部データ変換テストはエンジンの単体検査として実行します。PC／タブレット／モバイルの各ビューポートで同じテストを実行します。</p>
 <section class="panel">
  <strong>実プロジェクトファイル（任意）</strong>
- <p>旧形式の <code>.tveproj</code> またはプロジェクトJSON <code>.json</code> を選択できます。パッケージの素材Blobは読み込み後に新しい一時IDへ割り当て、素材ライブラリとプロジェクト参照まで確認します。元ファイルは変更しません。</p>
- <input id="legacyFile" type="file" accept=".tveproj,.json,application/json,application/octet-stream">
+ <p>旧形式の <code>.tmeproj</code> またはプロジェクトJSON <code>.json</code> を選択できます。パッケージの素材Blobは読み込み後に新しい一時IDへ割り当て、素材ライブラリとプロジェクト参照まで確認します。元ファイルは変更しません。</p>
+ <input id="legacyFile" type="file" accept=".tmeproj,application/vnd.textmusicedit.project+zip">
  <br><button id="run" disabled>回帰テストを実行</button>
  <p id="status">アプリを読み込んでいます…</p>
  <div id="summary"></div>
@@ -116,11 +116,11 @@ window.__V0117_TEST_PROMISE__ = (async function(){
   try{
    packageResult=await api.packageRoundTrip(stored||project);
    if(packageResult.id)projectIds.push(packageResult.id);
-   add('.tveproj ZIP・manifest・素材CRC検証',packageResult.zipValid,
+   add('.tmeproj ZIP・manifest・素材CRC検証',packageResult.zipValid,
     'archive='+packageResult.archiveBytes+' bytes / assets='+packageResult.sourceAssetCount);
    add('破損した素材BlobのCRC拒否',packageResult.crcRejected,
     packageResult.crcRejected?packageResult.corruptDetail:'corrupted package was accepted');
-   add('.tveprojインポート・新IDへの素材再割当',
+   add('.tmeprojインポート・新IDへの素材再割当',
     packageResult.imported&&packageResult.documentValid&&packageResult.referencesRemapped,
     'imported='+packageResult.imported+' / document='+packageResult.documentValid+
     ' / assetRefsRemapped='+packageResult.referencesRemapped);
@@ -129,28 +129,28 @@ window.__V0117_TEST_PROMISE__ = (async function(){
    add('素材Blobの内容・サイズ・ライブラリ属性復元',assetPass,
     packageResult.importedAssetResults.map(asset=>'id='+asset.id+' size='+asset.size+' tags='+asset.tags.join(',')).join(' ; '));
   }catch(error){
-   add('.tveproj実素材付きラウンドトリップ',false,error&&error.stack||error&&error.message);
+   add('.tmeproj実素材付きラウンドトリップ',false,error&&error.stack||error&&error.message);
   }
 
   if(packageResult?.archiveBlob){
    try{
-    const archiveFile=new File([packageResult.archiveBlob],'ci-synthetic-project.tveproj',
-     {type:'application/vnd.textvideoediter.project+zip'});
+    const archiveFile=new File([packageResult.archiveBlob],'ci-synthetic-project.tmeproj',
+     {type:'application/vnd.textmusicedit.project+zip'});
     const packageInspection=await api.testLegacyProjectFile(archiveFile);
     if(packageInspection.projectId)projectIds.push(packageInspection.projectId);
     const archiveAssetsOk=packageInspection.assetResults?.length===packageInspection.assetCount&&
      packageInspection.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
-    add('CI合成.tveprojファイルのインポート・素材Blob復元',
+    add('CI合成.tmeprojファイルのインポート・素材Blob復元',
      !!packageInspection.projectId&&packageInspection.imported&&packageInspection.readBack&&
      packageInspection.migrationValid&&archiveAssetsOk&&packageInspection.referencesValid,
      'imported='+packageInspection.imported+' / readBack='+packageInspection.readBack+
      ' / assets='+packageInspection.assetResults?.length+' / blobs='+archiveAssetsOk+
      ' / refs='+packageInspection.referencesValid+' / cleanupIdTracked='+!!packageInspection.projectId);
    }catch(error){
-    add('CI合成.tveprojファイルのインポート・素材Blob復元',false,error&&error.stack||error&&error.message);
+    add('CI合成.tmeprojファイルのインポート・素材Blob復元',false,error&&error.stack||error&&error.message);
    }
   }else{
-   add('CI合成.tveprojファイルのインポート・素材Blob復元',false,'packageRoundTrip archive Blob is missing');
+   add('CI合成.tmeprojファイルのインポート・素材Blob復元',false,'packageRoundTrip archive Blob is missing');
   }
 
   const userFile=window.parent.__V0117_SELECTED_FILE__||null;
@@ -169,7 +169,7 @@ window.__V0117_TEST_PROMISE__ = (async function(){
       ' / external blobs required='+actual.externalAssetsRequired+' / cleanupIdTracked='+!!actual.projectId);
     }else{
      const assetsOk=actual.assetResults.every(asset=>asset.ok&&asset.libraryRecord);
-     add('実旧 .tveprojのインポート・素材Blob復元',
+     add('実旧 .tmeprojのインポート・素材Blob復元',
       actual.imported&&actual.readBack&&actual.migrationValid&&assetsOk&&actual.referencesValid,
       'file='+actual.fileName+' / assets='+actual.assetResults.length+' / blobs='+assetsOk+
       ' / refs='+actual.referencesValid+' / migrated='+actual.migrationValid);
